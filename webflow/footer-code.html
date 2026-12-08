@@ -1,0 +1,87 @@
+<!--
+  StekMatch scripts – laden vanaf GitHub via jsDelivr.
+  Plak dit in Webflow: Site settings > Custom code > Footer code.
+
+  Productie (stekmatch.nl) laadt de vaste versie uit VERSIE.
+  Staging (*.webflow.io) laadt altijd de nieuwste commit op main.
+  Testen op productie: ?sm-dev (nieuwste main) of ?sm-versie=v1.0.1.
+-->
+<script>
+(function () {
+  var REPO = '__REPO__';
+  var VERSIE = 'v1.0.0';
+
+  // Bestanden in de volgorde waarin ze moeten draaien.
+  var ALGEMEEN = [
+    'src/algemeen/01-toegankelijkheid.js',
+    'src/algemeen/02-navigatie.js',
+    'src/algemeen/03-stacking-cards.js',
+    'src/algemeen/04-stacked-cards-slider.js',
+    'src/algemeen/05-accent.js',
+    'src/algemeen/06-splash.js',
+    'src/algemeen/07-tekst-reveal.js',
+    'src/algemeen/08-bunny-video.js',
+    'src/algemeen/09-lenis.js',
+    'src/swipe/swipe-app.js'
+  ];
+  var PAGINAS = {
+    '/': ['src/paginas/home.js'],
+    '/abonnement': ['src/paginas/abonnement.js'],
+    '/bewaard': ['src/paginas/bewaard.js'],
+    '/onboarding': ['src/paginas/onboarding.js']
+  };
+  var NA = [
+    'src/swipe/01-layout.js',
+    'src/swipe/02-beetstijl.js',
+    'src/swipe/03-beetactie.js',
+    'src/swipe/04-gebied.js',
+    'src/swipe/05-vergunningstijl.js',
+    'src/swipe/06-vergunning.js',
+    'src/swipe/07-media.js',
+    'src/swipe/08-drukte.js',
+    'src/algemeen/10-conversie.js'
+  ];
+
+  // Bibliotheken. GSAP zelf en ScrollTrigger komen van Webflow (Site settings > GSAP);
+  // ontbrekende plugins laden we hier aan.
+  var LIBS = ['npm/hls.js@1.6.11/dist/hls.min.js', 'npm/lenis@1.2.3/dist/lenis.min.js'];
+  ['CustomEase', 'Draggable', 'SplitText'].forEach(function (p) {
+    if (!window[p]) LIBS.push('npm/gsap@3.15.0/dist/' + p + '.min.js');
+  });
+
+  // Voert code uit zodra de pagina klaar is, ook als dat moment al voorbij is.
+  window.smReady = function (fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else fn();
+  };
+
+  function laad(src) {
+    var s = document.createElement('script');
+    s.src = src;
+    s.async = false; // volgorde bewaren
+    document.body.appendChild(s);
+  }
+
+  function start(ref) {
+    var pad = location.pathname.replace(/\/+$/, '') || '/';
+    var files = ALGEMEEN.concat(PAGINAS[pad] || [], NA);
+    laad('https://cdn.jsdelivr.net/combine/' + LIBS.join(','));
+    laad('https://cdn.jsdelivr.net/combine/' + files.map(function (f) {
+      return 'gh/' + REPO + '@' + ref + '/' + f;
+    }).join(','));
+  }
+
+  var q = new URLSearchParams(location.search);
+  if (q.get('sm-versie')) return start(q.get('sm-versie'));
+  if (/\.webflow\.io$/.test(location.hostname) || q.has('sm-dev')) {
+    fetch('https://api.github.com/repos/' + REPO + '/commits/main', {
+      headers: { Accept: 'application/vnd.github.sha' }
+    })
+      .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
+      .then(function (sha) { start(sha.trim()); })
+      .catch(function () { start(VERSIE); });
+    return;
+  }
+  start(VERSIE);
+})();
+</script>
