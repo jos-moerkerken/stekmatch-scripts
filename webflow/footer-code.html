@@ -2,14 +2,15 @@
   StekMatch scripts – laden vanaf GitHub via jsDelivr.
   Plak dit in Webflow: Site settings > Custom code > Footer code.
 
-  Productie (stekmatch.nl) laadt de vaste versie uit VERSIE.
+  Productie (stekmatch.nl) laadt de vaste versie uit VERSIE: een release-tag (v1.0.1)
+  of een commit-hash uit GitHub.
   Staging (*.webflow.io) laadt altijd de nieuwste commit op main.
   Testen op productie: ?sm-dev (nieuwste main) of ?sm-versie=v1.0.1.
 -->
 <script>
 (function () {
   var REPO = 'jos-moerkerken/stekmatch-scripts';
-  var VERSIE = 'v1.0.0';
+  var VERSIE = '4514b361d6520ad18c627c311e269080a2489b7c';
 
   // Bestanden in de volgorde waarin ze moeten draaien.
   var ALGEMEEN = [

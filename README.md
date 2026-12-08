@@ -16,15 +16,15 @@ De volgorde waarin bestanden draaien staat in `webflow/footer-code.html`. Een ni
 ## Staging en productie
 
 - **Staging** (`stekmatch.webflow.io`) laadt altijd de **nieuwste commit op `main`**. Je hoeft Webflow niet opnieuw te publiceren.
-- **Productie** (`stekmatch.nl`) laadt de vaste versie in `VERSIE`, bijvoorbeeld `v1.0.0`.
+- **Productie** (`stekmatch.nl`) laadt de vaste versie in `VERSIE`: een release-tag (`v1.0.1`) of de volledige commit-hash van de versie die live moet.
 - Testen op productie zonder iets te veranderen: zet `?sm-dev` achter de URL (nieuwste `main`) of `?sm-versie=v1.0.1` (een bepaalde release).
 
 ## Werkwijze
 
 1. Pas een bestand aan in `src/` en commit naar `main`.
 2. Controleer het op `stekmatch.webflow.io`.
-3. Maak in GitHub een release met een nieuw versienummer (Releases → Draft a new release → tag `v1.0.1`).
-4. Zet in Webflow in de Footer code `VERSIE` op dat nummer en publiceer.
+3. Kopieer de commit-hash van die versie (of maak in GitHub een release, bijvoorbeeld `v1.0.1`).
+4. Zet in Webflow in de Footer code `VERSIE` op die hash of dat nummer en publiceer.
 
 ## Regels voor de code
 
