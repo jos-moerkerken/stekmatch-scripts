@@ -1,0 +1,53 @@
+<style>
+#onboarding .ob-step{display:none}
+#onboarding .ob-opt .w-checkbox,#onboarding .ob-opt .w-radio,#onboarding .ob-chip .w-checkbox,#onboarding .ob-switch .w-checkbox{display:contents}
+#onboarding .ob-switch{flex-direction:row;justify-content:space-between}
+#onboarding .ob-switch .ob-switch-text{order:1}
+#onboarding .ob-switch input[type=checkbox]{-webkit-appearance:none;appearance:none;flex-shrink:0;width:50px;height:30px;margin:0;border:0;border-radius:15px;background:#6A655D;position:relative;cursor:pointer;transition:background .2s}
+#onboarding .ob-switch input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
+#onboarding .ob-switch input[type=checkbox]:checked{background:#FAF6F1}
+#onboarding .ob-switch input[type=checkbox]:checked::after{background:#302D28}
+#onboarding .ob-switch input[type=checkbox]:checked::after{left:23px}
+#onboarding .ob-opt.is-selected .ob-opt-desc{color:#4E4A43;opacity:1}
+#onboarding .ob-opt.is-selected,#onboarding .ob-chip.is-selected{background-color:#FAF6F1;border-color:#FAF6F1;color:#302D28}
+#onboarding .ob-opt input,#onboarding .ob-chip input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+#onboarding .ob-next.is-disabled{background-color:#4E4A43;color:#CFCAC2;cursor:not-allowed}
+#onboarding .ob-card.is-off{opacity:.45}
+#onboarding .w-form-done,#onboarding .w-form-fail{display:none!important}
+#onboarding .ob-opt:focus-within,#onboarding .ob-chip:focus-within{outline:3px solid #CCBFAE;outline-offset:2px}
+#onboarding input[type=range]{-webkit-appearance:auto;appearance:auto;border:0!important;background:transparent!important;height:28px!important;padding:0!important;box-shadow:none!important;accent-color:#FAF6F1}
+#onboarding .ob-switch input[type=checkbox]{float:none!important;margin:0 0 0 auto!important;display:block!important;order:2}
+#onboarding .ob-gb{display:flex;flex-direction:column;gap:12px;width:100%}
+#onboarding .ob-seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:#302D28;border:1px solid #4E4A43}
+#onboarding .ob-seg button{flex:1;border:0;border-radius:999px;padding:12px 14px;background:transparent;color:#CFCAC2;font:inherit;font-weight:600;cursor:pointer;transition:background .2s,color .2s}
+#onboarding .ob-seg button.is-selected{background:#FAF6F1;color:#302D28}
+#onboarding .ob-seg.is-sub button{padding:8px 12px;font-size:14px}
+#onboarding .ob-seg button:focus-visible,#onboarding .ob-gb-chip:focus-visible,#onboarding .ob-gb-link:focus-visible{outline:3px solid #CCBFAE;outline-offset:2px}
+#onboarding .ob-gb-dep{display:none;flex-direction:column;gap:12px}
+#onboarding .ob-gb.is-dep .ob-gb-dep{display:flex}
+#onboarding .ob-gb-map{width:100%;max-width:480px;margin:0 auto}
+#onboarding .ob-gb-svg{display:block;width:100%;height:auto}
+#onboarding .ob-gb-svg path{stroke:#1D1A16;stroke-width:1;stroke-linejoin:round;transition:fill .15s}
+#onboarding .ob-gb-svg path.is-na{fill:#3A3630;cursor:default}
+#onboarding .ob-gb-svg path.is-av{fill:#6A655D;cursor:pointer}
+#onboarding .ob-gb-svg path.is-in{fill:#BD3F12;cursor:pointer}
+#onboarding .ob-gb-svg path.is-av:hover{fill:#8A847A}
+#onboarding .ob-gb-svg path.is-in:hover{fill:#D4572A}
+#onboarding .ob-gb-inset rect{fill:#24211D;stroke:#4E4A43;stroke-width:1}
+#onboarding .ob-gb-inset text{fill:#CFCAC2;font-size:13px;font-weight:600}
+#onboarding .ob-gb-legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;font-size:13px;color:#CFCAC2}
+#onboarding .ob-gb-legend span{display:flex;align-items:center;gap:6px}
+#onboarding .ob-gb-legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+#onboarding .ob-gb-legend .is-in{background:#BD3F12}#onboarding .ob-gb-legend .is-av{background:#6A655D}#onboarding .ob-gb-legend .is-na{background:#3A3630;border:1px solid #4E4A43}
+#onboarding .ob-gb-count{text-align:center;color:#FAF6F1;font-size:15px}
+#onboarding .ob-gb-tools{display:flex;gap:16px;justify-content:center}
+#onboarding .ob-gb-link{border:0;background:none;padding:2px 0;color:#CFCAC2;font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#onboarding .ob-gb-link:hover{color:#FAF6F1}
+#onboarding .ob-gb-list{display:flex;flex-direction:column;gap:16px}
+#onboarding .ob-gb-reghead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px;color:#FAF6F1;font-weight:600}
+#onboarding .ob-gb-chip{font:inherit;cursor:pointer}
+#onboarding .ob-gb-chip b{font-weight:700}
+#onboarding .ob-gb-chip span{opacity:.7}
+#onboarding .ob-gb-chip.is-selected{background-color:#FAF6F1;border-color:#FAF6F1;color:#302D28}
+#onboarding .ob-gb-chip.is-excl{text-decoration:line-through;opacity:.55}
+</style>

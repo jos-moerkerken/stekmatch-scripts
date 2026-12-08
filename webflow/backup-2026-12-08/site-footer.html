@@ -1,0 +1,466 @@
+<script>
+// Lenis
+const lenis = new Lenis({
+  autoRaf: true,
+});
+</script>
+
+<script>
+(function () {
+var SHEET_CSV_URL = window.SM_SHEET_CSV_URL || 'https://docs.google.com/spreadsheets/d/1VbS_PT6yy8WhqZC0PLIZh7SHLMIMAmqfeGNjqiCUC0U/gviz/tq?tqx=out:csv&sheet=Wateren';
+var ONBOARDING_URL = '/onboarding';
+var SWIPE_URL = '/vind-een-stek';
+var SAVED_URL = '/bewaard';
+var FED_CSV_URL = SHEET_CSV_URL.replace(/sheet=[^&]*/, 'sheet=Federaties');
+var ROAD_FACTOR = 1.3;
+var KMH = 88;
+var FED = { '59': 'https://www.peche59.com', '62': 'https://www.peche62.fr', '80': 'https://www.peche80.com', '02': 'https://www.peche02.fr', '08': 'https://www.peche08.fr', '51': 'https://www.peche51.fr', '10': 'https://www.fedepeche10.fr', '52': 'https://www.peche52.fr', '55': 'https://www.peche55.fr', '57': 'https://www.federationpeche57.fr' };
+var root = document.querySelector('[data-sm-app]');
+if (!root) return;
+var MODE = root.getAttribute('data-sm-app');
+var MONTHS = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+var TYPE_LABEL = { 'kanaal': 'Kanaal', 'rivier': 'Rivier', 'meer': 'Meer', 'groot-water': 'Groot water', 'kleine-plassen': 'Kleine plas' };
+var PLAS = { 'meer': 1, 'groot-water': 1, 'kleine-plassen': 1 };
+var state = { member: null, prefs: {}, home: null, waters: [], deck: [], idx: 0, saved: [], seen: [], json: {} };
+var SVG = function (vb, body, fill) { return '<svg viewBox="' + vb + '" fill="' + (fill || 'none') + '" aria-hidden="true">' + body + '</svg>'; };
+var O = '#BD3F12';
+var IC = {
+water: SVG('0 0 20 20', '<path d="M4.46 10.42C5.45 10.42 5.64 11.25 7.23 11.25C8.86 11.25 8.98 10.42 10.01 10.42C11 10.42 11.19 11.25 12.78 11.25C14.41 11.25 14.53 10.42 15.56 10.42C16.55 10.42 16.73 11.23 18.32 11.25V9.58C17.33 9.58 17.13 8.75 15.54 8.75C13.92 8.75 13.8 9.58 12.77 9.58C11.78 9.58 11.58 8.75 9.99 8.75C8.37 8.75 8.25 9.58 7.22 9.58C6.23 9.58 6.03 8.75 4.44 8.75C2.82 8.75 2.7 9.58 1.67 9.58V11.25C3.25 11.25 3.48 10.42 4.46 10.42ZM15.56 12.08C13.93 12.08 13.82 12.92 12.78 12.92C11.79 12.92 11.6 12.08 10.01 12.08C8.38 12.08 8.26 12.92 7.23 12.92C6.19 12.92 6.08 12.08 4.45 12.08C2.83 12.08 2.7 12.92 1.67 12.92V14.58C3.29 14.58 3.43 13.75 4.45 13.75C5.48 13.75 5.6 14.58 7.23 14.58C8.85 14.58 8.98 13.75 10.01 13.75C11 13.75 11.19 14.58 12.78 14.58C14.4 14.58 14.53 13.75 15.56 13.75C16.55 13.75 16.74 14.58 18.33 14.58V12.92C17.3 12.92 17.18 12.08 15.56 12.08ZM4.46 7.08C5.45 7.08 5.64 7.92 7.23 7.92C8.86 7.92 8.98 7.08 10.01 7.08C11 7.08 11.19 7.92 12.78 7.92C14.41 7.92 14.53 7.08 15.56 7.08C16.55 7.08 16.73 7.9 18.32 7.92V6.25C17.33 6.25 17.13 5.42 15.54 5.42C13.92 5.42 13.8 6.25 12.77 6.25C11.78 6.25 11.58 5.42 9.99 5.42C8.37 5.42 8.25 6.25 7.22 6.25C6.23 6.25 6.03 5.42 4.44 5.42C2.82 5.42 2.7 6.25 1.67 6.25V7.92C3.25 7.92 3.48 7.08 4.46 7.08Z"/>', '#BD3F12'),
+car: SVG('0 0 20 20', '<path d="M5 15.83V16.67C5 16.9 4.92 17.1 4.76 17.26C4.6 17.42 4.4 17.5 4.17 17.5H3.33C3.1 17.5 2.9 17.42 2.74 17.26C2.58 17.1 2.5 16.9 2.5 16.67V10L4.25 5C4.33 4.75 4.48 4.55 4.7 4.4C4.91 4.24 5.15 4.17 5.42 4.17H14.58C14.85 4.17 15.09 4.24 15.3 4.4C15.52 4.55 15.67 4.75 15.75 5L17.5 10V16.67C17.5 16.9 17.42 17.1 17.26 17.26C17.1 17.42 16.9 17.5 16.67 17.5H15.83C15.6 17.5 15.4 17.42 15.24 17.26C15.08 17.1 15 16.9 15 16.67V15.83H5ZM4.83 8.33H15.17L14.29 5.83H5.71L4.83 8.33ZM6.25 13.33C6.6 13.33 6.89 13.21 7.14 12.97C7.38 12.73 7.5 12.43 7.5 12.08C7.5 11.74 7.38 11.44 7.14 11.2C6.89 10.95 6.6 10.83 6.25 10.83C5.9 10.83 5.61 10.95 5.36 11.2C5.12 11.44 5 11.74 5 12.08C5 12.43 5.12 12.73 5.36 12.97C5.61 13.21 5.9 13.33 6.25 13.33ZM13.75 13.33C14.1 13.33 14.39 13.21 14.64 12.97C14.88 12.73 15 12.43 15 12.08C15 11.74 14.88 11.44 14.64 11.2C14.39 10.95 14.1 10.83 13.75 10.83C13.4 10.83 13.11 10.95 12.86 11.2C12.62 11.44 12.5 11.74 12.5 12.08C12.5 12.43 12.62 12.73 12.86 12.97C13.11 13.21 13.4 13.33 13.75 13.33ZM4.17 14.17H15.83V10H4.17V14.17Z"/>', '#BD3F12'),
+size: SVG('0 0 20 20', '<path d="M15.83 10H14.17V12.5H11.67V14.17H15.83V10ZM5.83 7.5H8.33V5.83H4.17V10H5.83V7.5ZM17.5 2.5H2.5C1.58 2.5 0.83 3.25 0.83 4.17V15.83C0.83 16.75 1.58 17.5 2.5 17.5H17.5C18.42 17.5 19.17 16.75 19.17 15.83V4.17C19.17 3.25 18.42 2.5 17.5 2.5ZM17.5 15.84H2.5V4.16H17.5V15.84Z"/>', '#BD3F12'),
+moon: SVG('0 0 20 20', '<path d="M12.92 18.33C13.79 18.33 14.63 18.2 15.42 17.95C12.03 16.89 9.58 13.73 9.58 10C9.58 6.27 12.03 3.11 15.42 2.05C14.63 1.8 13.79 1.67 12.92 1.67C8.32 1.67 4.58 5.4 4.58 10C4.58 14.6 8.32 18.33 12.92 18.33Z"/>', '#BD3F12'),
+rubber: SVG('-1.27 -5.13 20 20', '<path d="M0.2 7.93C0.22 7.8 0.28 7.69 0.4 7.64L2.02 6.86H2.68L2.83 6.88V2.85L2.61 2.87H2.02C2.02 2.87 0.69 2.23 0.69 2.23C0.36 2.07 0.19 1.72 0.2 1.37C0.22 1.24 0.28 1.13 0.4 1.07L2.14 0.2H12.14C12.66 0.2 13.15 0.34 13.59 0.58L15.76 1.82C16.52 2.25 17.04 2.97 17.18 3.81C17.29 4.53 17.29 5.24 17.17 5.96C17.03 6.77 16.52 7.47 15.79 7.89L13.67 9.1C13.2 9.38 12.68 9.53 12.11 9.53H2.14L0.73 8.83C0.38 8.65 0.18 8.31 0.2 7.93ZM3.9 7.3L3.26 8.12C3.2 8.2 3.06 8.2 2.98 8.17C2.9 8.14 2.83 8.05 2.83 7.95V7.31L2.66 7.33L2.13 7.34L0.7 8.02C0.71 8.19 0.8 8.33 0.96 8.41L1.82 8.84C1.77 8.35 1.67 7.31 2.15 7.45C2.64 7.58 2.36 7.63 2.32 7.79C2.24 8.08 2.27 8.4 2.3 8.7C2.34 9 2.3 8.93 2.15 9.01C2.23 9.04 2.28 9.06 2.38 9.06H12.14C12.61 9.06 13.03 8.92 13.42 8.69L15.54 7.48C16.18 7.12 16.6 6.49 16.7 5.78C16.8 5.07 16.8 4.45 16.66 3.78C16.54 3.14 16.13 2.58 15.54 2.25L13.47 1.06C13.05 0.82 12.62 0.67 12.11 0.67H2.38C2.28 0.67 2.23 0.69 2.15 0.72C2.29 0.8 2.32 0.88 2.31 1.01C2.27 1.32 2.23 1.64 2.32 1.94C2.36 2.1 2.31 2.26 2.13 2.29C1.98 2.32 1.86 2.21 1.83 2.06C1.75 1.67 1.77 1.3 1.82 0.89L0.7 1.45C0.7 1.63 0.81 1.76 0.97 1.84L2.13 2.39H2.63C2.63 2.4 2.83 2.43 2.83 2.43V1.81C2.83 1.69 2.91 1.61 3.02 1.58C3.12 1.56 3.22 1.6 3.29 1.68L3.92 2.36C3.97 2.31 4.04 2.24 4.12 2.24H11.67C12.04 2.24 12.39 2.33 12.7 2.51L14.57 3.59C14.93 3.84 15.11 4.24 15.06 4.67C15.14 5.44 14.72 6.12 14 6.47L12.56 7.18C12.26 7.32 11.96 7.37 11.62 7.37H4.11C4.03 7.37 3.98 7.35 3.9 7.3ZM3.45 7.08V2.57L3.33 2.45V7.23L3.45 7.08ZM5.62 6.7V2.9C5.62 2.84 5.65 2.78 5.68 2.72H4.14C4.08 2.72 4 2.67 3.95 2.65V6.93C4.02 6.91 4.09 6.9 4.16 6.9H5.72C5.67 6.83 5.62 6.78 5.62 6.7ZM7.11 6.9C7.04 6.81 7.02 6.78 7 6.71V2.9C7 2.84 7.04 2.78 7.06 2.72H6.06C6.08 2.78 6.12 2.84 6.12 2.9V6.68C6.12 6.77 6.07 6.83 6.01 6.9H7.11ZM10.08 6.9C10.02 6.8 10.01 6.76 10 6.68V2.87C10 2.83 10.03 2.76 10.05 2.72H7.44C7.47 2.78 7.5 2.84 7.5 2.9V6.68C7.5 6.76 7.46 6.83 7.4 6.9H10.08ZM11.48 6.9C11.42 6.82 11.38 6.76 11.38 6.7V2.88C11.38 2.84 11.41 2.78 11.44 2.72H10.43C10.46 2.78 10.49 2.84 10.49 2.9V6.66C10.49 6.75 10.46 6.81 10.4 6.9H11.48V6.9ZM13.89 5.98C14.41 5.72 14.6 5.2 14.58 4.67C14.57 4.42 14.56 4.15 14.31 4L12.54 2.96C12.31 2.83 12.08 2.75 11.81 2.72C11.84 2.77 11.87 2.83 11.87 2.88V6.7C11.87 6.77 11.83 6.83 11.78 6.89C12.01 6.87 12.22 6.81 12.43 6.71L13.89 5.98ZM9.7 1.43C9.71 1.76 9.45 2.02 9.12 2.02H7.85C7.51 2.02 7.25 1.75 7.26 1.42C7.28 1.15 7.49 0.88 7.8 0.88H9.14C9.46 0.88 9.69 1.13 9.7 1.43ZM9.17 1.54C9.23 1.49 9.21 1.35 9.15 1.35H7.81C7.75 1.35 7.75 1.53 7.81 1.54H9.17V1.54ZM9.13 8.79L7.88 8.79C7.53 8.79 7.26 8.55 7.27 8.21C7.27 7.92 7.5 7.65 7.83 7.65H9.12C9.45 7.65 9.7 7.9 9.7 8.22C9.7 8.51 9.48 8.78 9.13 8.79ZM9.17 8.31C9.23 8.26 9.21 8.12 9.14 8.12H7.81C7.75 8.13 7.75 8.3 7.81 8.31H9.17Z"/>', '#BD3F12'),
+voer: SVG('0 0 20.4 20', '<path d="M20.2 10.52C20.18 10.23 19.92 10.08 19.61 10.12C19.58 9.81 19.36 9.57 19.08 9.5L19.54 8.5C19.65 8.45 19.79 8.38 19.77 8.23C19.75 8.09 19.67 8 19.52 8H14.43C14.27 8 14.2 8.17 14.21 8.3C14.06 8.1 13.87 7.97 13.63 7.97H12.25V7.54C12.25 7.07 11.91 6.66 11.46 6.67H8.74C8.32 6.67 7.99 7.05 7.97 7.49L7.96 7.97L6.9 7.97C6.61 7.97 6.33 8.11 6.09 8.29L5.57 8.66L5.03 9.05C4.81 9.22 4.54 9.24 4.27 9.27L2.03 9.56C1.94 9.57 1.89 9.62 1.89 9.72V10.12H0.69C0.45 10.12 0.24 10.23 0.2 10.5C0.17 10.75 0.35 10.99 0.6 10.99H0.83L1.76 12.92C1.98 13.39 2.47 13.67 2.97 13.67H18.76C18.92 13.67 19.03 13.6 19.11 13.46L19.53 13.46C19.57 13.46 19.64 13.39 19.65 13.34L19.84 12.29C19.86 12.16 19.77 12.04 19.65 12.04L19.41 12.03L19.61 10.99C19.72 10.99 19.84 11 19.94 10.96C20.11 10.89 20.21 10.71 20.2 10.52ZM19.39 8.25L18.86 9.41H15.05L14.59 8.25H19.39ZM14.44 8.51L14.67 9.13L14.29 8.44L14.44 8.51ZM8.22 7.47C8.22 7.16 8.47 6.91 8.76 6.91H11.46C11.8 6.91 12.03 7.22 12.02 7.57L12.02 7.97H11.76C11.76 7.97 11.76 7.51 11.76 7.51C11.76 7.35 11.62 7.19 11.44 7.19H8.79C8.59 7.19 8.46 7.37 8.46 7.57L8.47 7.97H8.21L8.22 7.47ZM11.53 7.97H8.7V7.44H11.53V7.97ZM4.51 9.49C4.76 9.46 5 9.37 5.21 9.22L6.28 8.45C6.53 8.27 6.79 8.22 7.09 8.22H13.55C13.72 8.22 13.91 8.25 14 8.41L14.48 9.29C14.62 9.55 14.84 9.73 15.14 9.73H18.96C19.18 9.73 19.34 9.93 19.37 10.12H2.14V9.8L4.51 9.49ZM18.93 13.26C18.92 13.34 18.89 13.38 18.8 13.42H2.96C2.53 13.4 2.17 13.18 1.95 12.8L1.09 10.99H19.37L18.93 13.26ZM19.6 12.28L19.44 13.21H19.18C19.18 13.21 19.36 12.28 19.36 12.28L19.6 12.28ZM19.96 10.75H0.43V10.37H19.96L19.96 10.75Z"/>', '#BD3F12'),
+ext: SVG('0 0 11 11', '<path d="M10 4.74C10 5.02 10.23 5.24 10.5 5.24C10.78 5.24 11 5.02 11 4.74L11 0.5C11 0.22 10.78 0 10.5 0H6.26C5.98 0 5.76 0.22 5.76 0.5C5.76 0.78 5.98 1 6.26 1L9.3 1L4.76 5.54C4.56 5.73 4.56 6.05 4.76 6.25C4.95 6.44 5.27 6.44 5.47 6.25L10 1.71L10 4.74ZM0.5 1.5C0.22 1.5 0 1.72 0 2V10.5C0 10.77 0.22 11 0.5 11H9C9.28 11 9.5 10.77 9.5 10.5V8C9.5 7.72 9.28 7.5 9 7.5C8.72 7.5 8.5 7.72 8.5 8V10H1V2.5H3.14C3.41 2.5 3.64 2.27 3.64 2C3.64 1.72 3.41 1.5 3.14 1.5H0.5Z"/>', '#F5F3EF'),
+chevL: SVG('0 0 18 18', '<path d="M11.25 3.75 6 9l5.25 5.25" stroke="#FAF6F1" stroke-width="1.8" stroke-linecap="round"/>'),
+chevR: SVG('0 0 18 18', '<path d="M6.75 3.75 12 9l-5.25 5.25" stroke="#FAF6F1" stroke-width="1.8" stroke-linecap="round"/>'),
+close: SVG('0 0 56 56', '<path d="m14 14 28 28m0-28L14 42" stroke="#FAF6F1" stroke-width="2.2" stroke-linecap="round"/>'),
+heart: SVG('0 0 56 56', '<path d="M28 49S10.5 38.27 5.6 27.53C2.1 19.6 7 10.5 15.63 10.5c4.9 0 8.4 2.8 10.04 5.6h4.66c1.64-2.8 5.14-5.6 10.04-5.6C49 10.5 53.9 19.6 50.4 27.53 45.5 38.27 28 49 28 49z"/>', '#fff'),
+mk: SVG('0 0 10 10', '<circle cx="5" cy="5" r="2" fill="#FAF6F1"/><circle cx="5" cy="5" r="4.5" stroke="#F5F3EF"/>')
+};
+var FR = '<svg viewBox="0 0 104.1 100.1" preserveAspectRatio="none" aria-hidden="true"><path d="M73 14 73 16.5 71.5 18 71.5 21 70.5 21 68.5 22 69.5 23.5 68.5 23.5 68 25 68.5 25 67 27 64 24 61.5 24.5 56.5 23 53.5 23 54 19.5 53 17 54 16 51 12.5 52 11 53 11 52 10 52.5 9 52.5 3 55 1 60 0 60.5 3 62 4.5 62.5 5 64.5 4 65.5 7 68 7.5 69 10 69.5 9 71.5 9 73 10.5 72.5 12 73 12.5 72.5 13.5 73 14z"/><path d="M96 43 95 42 95 40.5 92 38 91 38.5 89 38 88 37 86.5 38 86.5 37.5 84.5 39.5 84.5 41 82.5 41 81.5 42 80.5 41 79 41 79 39.5 77.5 37 70.5 38 69 35.5 68 35 68 34 66.5 32.5 67.5 30 66.5 27.5 68.5 25 68 25 68.5 23.5 69.5 23.5 68.5 22 70.5 21 71.5 21 71.5 18 73 16.5 73 14 74.5 14 76.5 13.5 77.5 11.5 78 16 81 17 82.5 19.5 85 19 86.5 20 88.5 19.5 90 20 92.5 23.5 94 23 95 24 97 24 98 23.5 99.5 25 102 25 104 26 101 30 100.5 33 99.5 35.5 99.5 37.5 98.5 40.5 99.5 42 97.5 44 96.5 44 96 43z"/><path d="M73 88 75 86.5 75 85.5 76 85.5 76.5 83.5 78 82 77 81 76.5 78.5 78 79.5 80.5 79 80.5 79.5 83 81 84.5 80.5 84 78.5 82.5 77.5 83 77.5 83 77 84 76.5 84 75 85.5 75 87 73 89.5 73 89.5 71 88.5 71 89 70 90.5 70.5 92 70 92.5 72 94.5 73 95 74.5 94.5 74.5 93.5 76.5 94.5 79.5 97.5 81 100 80 100 81 98.5 83.5 98.5 84.5 96 86 96 87 94.5 87 94 88.5 92.5 88.5 91.5 90 92.5 90 92 90.5 90 92 88.5 91.5 88.5 92.5 86.5 91.5 86.5 92 86 92.5 84.5 91 82 90.5 81.5 89 79.5 89.5 79.5 88.5 81 87.5 79.5 87 79.5 88.5 78 88.5 78 89 76.5 86.5 77.5 89 76 89 75.5 88 73 88zM78 78.5 79 77.5 79 78.5 78 78.5z"/><path d="M92 70 90.5 70.5 89 70 88.5 71 89.5 71 89.5 73 87 73 85.5 75 84 75 84 76.5 82.5 77 82.5 78 84.5 79.5 84.5 80.5 83 81 80.5 79.5 80.5 79 78 79.5 77 78.5 76.5 79 75 78.5 73 79 71.5 78.5 70.5 74 68.5 72.5 67 73 66.5 71.5 64.5 72.5 63.5 75 61.5 72 59.5 75 57 75.5 56 71.5 58.5 66.5 59.5 66.5 60 63.5 59 62 60.5 60 59.5 57.5 57.5 55.5 58.5 54.5 60.5 54 60.5 52.5 63.5 51 65 52.5 67 52 67 52.5 68.5 51.5 69.5 54 71 55 71.5 56.5 70.5 57 71 58 73.5 58 74.5 57 76.5 56.5 77.5 58 79 54.5 81.5 55 83 57 84 56 84.5 57 86 57 87.5 55.5 88 56 86.5 58.5 89 57.5 88.5 56.5 89 55.5 91 55 93 55 93.5 57 93 58.5 95 61 93 62 93 63 94.5 64 94.5 65.5 96 66.5 95 69 92 70zM78 78.5 79 78.5 79 77.5 78 78.5z"/><path d="M96 43 94.5 43 93.5 44.5 95 45 92 48.5 90.5 49.5 90 51.5 88 53.5 87.5 55.5 86 57 84.5 57 84 56 83 57 81.5 55 79 54.5 77.5 58 76.5 56.5 74.5 57 73.5 58 71 58 70.5 57 71.5 56.5 71 55 69.5 54 68.5 51.5 67 52.5 67 52 65 52.5 63.5 51.5 64 48 62.5 45 63 43.5 62.5 42.5 63.5 42 62 40.5 63.5 39.5 63.5 38.5 64.5 37 63 35 64 33 66.5 32.5 70.5 38 73 37.5 73.5 38 76.5 37 79 39 79 41 80.5 41 81.5 42 82.5 41 84.5 41 84.5 39.5 86.5 37.5 86.5 38 88 37 89 38 91 38.5 92 38 95 40.5 95 42 96 43z"/><path d="M37.5 94.5 38 93 40.5 89.5 39.5 87 38 86 38.5 83 40 82.5 40.5 83 41.5 82 45.5 81.5 47 80.5 47 78 48.5 78 48 76.5 50 74 52 70.5 54 72 56 71.5 57.5 75.5 59.5 75 61.5 72 63.5 75 64.5 72.5 66.5 71.5 67 73 68.5 72.5 70.5 74 71.5 78.5 73.5 79 75.5 78.5 78 82 76.5 83.5 76 85.5 75 85.5 75 86.5 73 88 72 87 71 87 64.5 92 64 97.5 65 99 63 98.5 59.5 100 58 99 56 100 53.5 98.5 53.5 97 52 96.5 51 97 50.5 96 49 96 46.5 94.5 45 94.5 45 96 43 96 42 96.5 41.5 96 40 96 37.5 94.5z"/><path d="M31.5 31.5 33.5 31.5 34 32 37.5 31.5 38.5 30.5 39.5 32.5 42.5 31.5 43 33.5 47 35.5 46.5 36.5 46.5 37.5 45 41 43 42 42 42 40.5 47 39 48 38 47.5 36 48 35 49 32.5 48.5 34.5 51 35.5 56 34 56.5 32.5 56 30.5 57 26 54.5 25 52.5 23.5 51 24.5 48.5 22.5 47 23.5 45.5 25 45.5 26.5 46.5 24.5 45 22.5 46 21 45.5 20 44.5 21.5 44 21 43.5 23 43 24 41 27 40.5 28.5 39 30.5 40 31 37.5 32 37 31.5 31.5zM23.5 49 23 49.5 22 48.5 23.5 49z"/><path d="M31.5 31.5 32 37 31 37.5 30.5 40 28.5 39 27 40.5 24 41 23 43 22 43.5 20.5 43.5 21.5 43 19.5 43 20 42.5 18 43 17.5 42.5 18.5 42.5 19 41.5 17.5 42 17 41 17 42 15.5 42 15.5 43 15 41.5 15.5 40 15 41 14 40.5 14.5 41 14 40.5 14.5 39.5 13 40.5 12.5 40 10 39.5 9 38.5 8.5 39 8 38 7.5 39.5 6 39.5 5.5 37.5 3 36.5 6.5 36 6 34.5 5 34.5 4.5 35 4 34 4.5 33 5 33.5 7.5 33.5 6.5 33.5 7 33 5.5 33.5 6.5 32 3 33 3.5 30.5 9 28.5 10 30 10.5 28.5 12 29 12.5 27.5 13.5 27.5 15 27 15 28 16 27 15.5 28.5 16.5 27.5 19 31 22 29 22 30 22.5 29.5 23 30.5 24 29.5 24.5 31 24.5 29.5 25.5 29 25.5 30 27.5 29.5 29 31.5 30 31 31.5 31.5zM16 45 15 45 14.5 44.5 16 45z"/><path d="M51 12.5 53.5 16 53 17.5 54 22.5 53.5 22.5 52.5 24.5 51.5 25 51.5 26 50.5 28 48.5 28 46.5 29.5 47.5 32 46 33.5 46.5 35 43 33.5 42.5 31.5 39.5 32.5 38.5 30.5 37.5 31.5 34 32 30.5 31 29 32 28.5 31.5 27.5 29.5 29.5 29.5 28.5 29 27.5 27.5 28.5 25 28 25.5 27.5 24.5 28 22.5 27.5 23 27 21 26 21 25 16.5 27.5 17.5 30 17 30 18.5 31 21 33 20.5 38.5 22 44 19.5 42.5 20 40.5 19.5 42 16.5 49 14 51 12.5z"/><path d="M31.5 56.5 32.5 56 34 56.5 36 56 35 55.5 34.5 51 32.5 48.5 35 49 36 48 38 47.5 39 48 40 47 42.5 48 42.5 49.5 44.5 49.5 44.5 48.5 45.5 49 47 52 47 53 49 54 49.5 56 51 56 52 55.5 53.5 55.5 54 55 57.5 55.5 59.5 57.5 60.5 60 59 62 60 63.5 59.5 66.5 58.5 66.5 56.5 71.5 54 72 51.5 71 50 74 48 76.5 48.5 78 47 78 47 80.5 45.5 81.5 41.5 82 40.5 83 40 82.5 38.5 83 38 86 39.5 87 40.5 89.5 38 93 37.5 94.5 35.5 95.5 34 93.5 31 93 30 91.5 28.5 92.5 29 90.5 27.5 90.5 26 89 28.5 86.5 30.5 76 31 75 32 75 31 73.5 30.5 75.5 31.5 65 34 67.5 36 72.5 35.5 71 36 71 35 70 34 66 30.5 63.5 31 62 32.5 63 31 61.5 32 59.5 30.5 58 31.5 56.5zM31 61.5 30.5 62 29 59.5 30.5 60 31 61.5zM28.5 57.5 28 57 28.5 57 30.5 58 28.5 57.5z"/><path d="M63.5 51 61.5 52 60 52.5 60.5 54 58.5 54.5 57.5 55.5 54 55 53.5 55.5 49.5 56 49 54 47.5 53 47 52 45.5 49 44.5 48.5 44.5 49.5 42.5 49.5 42.5 48 41 47.5 42 42 43 42 45 41 46.5 37.5 46.5 36.5 47 35.5 46.5 35 46 33.5 47.5 32 46.5 30 47 29 49 28 50.5 28 51.5 26 52.5 29 54 31.5 55 32 55.5 34 58 33.5 59.5 35 59.5 35.5 63.5 35.5 64.5 37 63.5 38.5 63.5 39.5 62 40.5 63.5 42 62.5 42.5 63 43.5 62.5 45 64 48 63.5 51z"/><path d="M53.5 22.5 55 23.5 56 23 58 23.5 61.5 24.5 64.5 24.5 65 25.5 67 27 66.5 28.5 67.5 30 66.5 33 64 33 63.5 34.5 62 35.5 59.5 35.5 59.5 35 59 33.5 55.5 34 55 32 54 31.5 52.5 29 51.5 25.5 51.5 25 52.5 24.5 53.5 22.5z"/></svg>';
+function frPos(lat, lng) {
+var m = function (a) { return Math.log(Math.tan(Math.PI / 4 + a * Math.PI / 360)); };
+var x = (lng + 4.795) / 13.0256, y = (m(51.0889) - m(lat)) / (m(51.0889) - m(42.3328));
+return { x: Math.max(0, Math.min(1, x)) * 100, y: Math.max(0, Math.min(1, y)) * 100 };
+}
+function el(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; }); }
+function fmt(n) { return Number(n).toLocaleString('nl-NL'); }
+function toast(msg) { var t = el('div', 'sm-toast', esc(msg)); document.body.appendChild(t); setTimeout(function () { t.remove(); }, 1600); }
+function hav(a, b) {
+var R = 6371, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+return 2 * R * Math.asin(Math.sqrt(x));
+}
+function driveText(km) { if (km == null) return 'onbekend'; var h = km / KMH, m = Math.round((h % 1) * 60); return Math.floor(h) + 'u' + (m < 10 ? '0' : '') + m; }
+function monthsText(list) {
+if (!list.length) return 'onbekend';
+if (list.length === 12) return 'hele jaar';
+var idx = list.map(function (m) { return MONTHS.indexOf(m); }).filter(function (i) { return i > -1; }).sort(function (a, b) { return a - b; });
+var contiguous = idx.every(function (v, i) { return i === 0 || v === idx[i - 1] + 1; });
+return contiguous ? MONTHS[idx[0]] + '–' + MONTHS[idx[idx.length - 1]] : idx.map(function (i) { return MONTHS[i]; }).join(', ');
+}
+function topo(id) {
+var h = 0; for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+var x = 20 + (h % 60), y = 15 + ((h >> 8) % 50);
+return 'repeating-radial-gradient(circle at ' + x + '% ' + y + '%, #64594B 0 2px, #41392F 2px 24px, #4E4A43 24px 26px, #302D28 26px 48px)';
+}
+function parseCSV(text) {
+var rows = [], row = [], f = '', q = false;
+for (var i = 0; i < text.length; i++) {
+var c = text[i];
+if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+else if (c === '"') q = true;
+else if (c === ',') { row.push(f); f = ''; }
+else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+else f += c;
+}
+if (f !== '' || row.length) { row.push(f); rows.push(row); }
+var head = rows.shift().map(function (h) { return h.trim(); });
+return rows.filter(function (r) { return r.some(function (v) { return v.trim() !== ''; }); }).map(function (r) {
+var o = {}; head.forEach(function (h, i) { o[h] = (r[i] || '').trim(); }); return o;
+});
+}
+function normalize(o) {
+var ha = parseFloat(String(o.ha || '').replace(',', '.'));
+var lat = parseFloat(String(o.lat || '').replace(',', '.')), lng = parseFloat(String(o.lng || '').replace(',', '.'));
+var lig = /^\s*(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)\s*$/.exec(o.ligging || '');
+if (lig) { lat = parseFloat(lig[1]); lng = parseFloat(lig[2]); }
+var nr = String(o.nr || (o.id || '').slice(0, 2)); if (nr.length < 2) nr = '0' + nr;
+return {
+id: o.id, naam: o.naam, dep: o.departement, nr: nr, plaats: o.plaats, type: (o.type || '').toLowerCase(),
+ha: isNaN(ha) ? null : ha, lat: lat, lng: lng,
+maanden: (o.maanden || '').toLowerCase().split(/[,; ]+/).filter(Boolean),
+rubberboot: (o.rubberboot || 'onbekend').toLowerCase(), voerboot: (o.voerboot || 'onbekend').toLowerCase(),
+elektromotor: (o.elektromotor || 'onbekend').toLowerCase(), verbrandingsmotor: (o.verbrandingsmotor || 'onbekend').toLowerCase(),
+beschrijving: o.beschrijving, regels: o.regels, status: o.status, bron: o.bron, exact: !!lig, fotos: (o.fotos || '').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); }), actief: (o.actief || 'ja').toLowerCase() !== 'nee',
+federatie: /^https?:\/\//.test(o.federatie || '') ? o.federatie : (FED[nr] || '')
+};
+}
+function ms() { return window.$memberstackDom; }
+function waitMs() {
+return new Promise(function (res) {
+if (ms()) return res();
+var t = setInterval(function () { if (ms()) { clearInterval(t); res(); } }, 100);
+document.addEventListener('memberstack.ready', function () { clearInterval(t); res(); });
+});
+}
+function loadJSON() {
+return ms().getMemberJSON().then(function (r) {
+state.json = (r && r.data) || {};
+var s = state.json.stekmatch || {};
+state.saved = s.saved || []; state.seen = s.seen || [];
+}).catch(function () { state.json = {}; });
+}
+var saveTimer;
+function saveJSON() {
+clearTimeout(saveTimer);
+saveTimer = setTimeout(function () {
+state.json.stekmatch = { saved: state.saved, seen: state.seen };
+ms().updateMemberJSON({ json: state.json }).catch(function () { toast('Opslaan lukte niet'); });
+}, 400);
+}
+function geocode(place) {
+if (!place) return Promise.resolve(null);
+var key = 'sm-geo2:' + place.toLowerCase();
+try { var c = JSON.parse(localStorage.getItem(key) || 'null'); if (c) return Promise.resolve(c); } catch (e) {}
+function save(p) { try { localStorage.setItem(key, JSON.stringify(p)); } catch (e) {} return p; }
+function getJSON(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+return getJSON('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?rows=1&fl=weergavenaam,centroide_ll&fq=type:woonplaats&q=' + encodeURIComponent(place))
+.then(function (j) {
+var d = j.response && j.response.docs && j.response.docs[0];
+var m = d && /POINT\(([-\d.]+) ([-\d.]+)\)/.exec(d.centroide_ll);
+if (!m) throw new Error('geen');
+return save({ lat: +m[2], lng: +m[1], name: d.weergavenaam });
+})
+.catch(function () {
+return getJSON('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=nl,be,de,lu,fr&q=' + encodeURIComponent(place))
+.then(function (j) { if (!j[0]) throw new Error('geen'); return save({ lat: +j[0].lat, lng: +j[0].lon, name: j[0].display_name }); });
+})
+.catch(function () {
+return getJSON('https://photon.komoot.io/api/?limit=1&osm_tag=place&lat=52.1&lon=5.3&q=' + encodeURIComponent(place))
+.then(function (j) { var f = j.features && j.features[0]; if (!f) throw new Error('geen'); return save({ lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], name: f.properties.name }); });
+})
+.catch(function () { return null; });
+}
+var photoCache = {};
+var WATER_RX = /(\blacs?\b|[ée]tang|canal|\brivi[eè]re\b|plan d.eau|ballasti[eè]re|gravi[eè]re|moselle|meuse|sambre|escaut|de[uû]le|scarpe|\bsomme\b|\boise\b|\bmarne\b|\baisne\b|\blys\b|[ée]cluse|halage|\bberges?\b|\blake\b|\briver\b|\bpond\b|\bcarpe?s?\b|p[êe]che)/i;
+function stripTags(h) { var d = document.createElement('div'); d.innerHTML = h || ''; return (d.textContent || '').trim(); }
+function commons(params) {
+var u = 'https://commons.wikimedia.org/w/api.php?origin=*&format=json&action=query&prop=imageinfo&iiprop=url|extmetadata|mime&iiurlwidth=900&' + params;
+return fetch(u).then(function (r) { return r.json(); }).then(function (j) {
+var pages = j.query && j.query.pages ? Object.keys(j.query.pages).map(function (k) { return j.query.pages[k]; }) : [];
+pages.sort(function (a, b) { return (a.index || 0) - (b.index || 0); });
+return pages.map(function (pg) {
+var ii = pg.imageinfo && pg.imageinfo[0]; if (!ii || !/jpeg|webp/.test(ii.mime || '')) return null;
+if (!WATER_RX.test(pg.title.replace(/\([^)]*\)/g, ''))) return null;
+if (/\b(map|carte|logo|blason|panneau|sch[ée]ma|kaart|osm|[ée]glise|mairie|church|gare|rue|cimeti[eè]re|nuclear|nucl[ée]aire|centrale|monument|plaque|tombe)\b/i.test(pg.title)) return null;
+var md = ii.extmetadata || {};
+return { src: ii.thumburl || ii.url, link: ii.descriptionshorturl || ii.descriptionurl, author: stripTags((md.Artist || {}).value).slice(0, 60), license: (md.LicenseShortName || {}).value || '' };
+}).filter(Boolean);
+}).catch(function () { return []; });
+}
+function photoQuery(w) {
+return w.naam.replace(/\s+[–-]\s+/g, ' ').replace(/\b(canalis[ée]e?|sup[ée]rieure?|f[ée]d[ée]ral|communal|staart)\b/gi, '').replace(/[()&]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function aerial(w) {
+var R = 6378137, x = w.lng * Math.PI / 180 * R, y = Math.log(Math.tan(Math.PI / 4 + w.lat * Math.PI / 360)) * R;
+var half = (PLAS[w.type] && w.ha != null) ? Math.max(350, Math.min(5000, Math.sqrt(w.ha * 10000) * 1.1)) : (PLAS[w.type] ? 450 : 500);
+var bbox = [x - half * 1.4, y - half, x + half * 1.4, y + half].map(function (v) { return v.toFixed(1); }).join(',');
+return { src: 'https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ORTHOIMAGERY.ORTHOPHOTOS&STYLES=&CRS=EPSG:3857&BBOX=' + bbox + '&WIDTH=980&HEIGHT=700&FORMAT=image/jpeg',
+link: 'https://www.geoportail.gouv.fr/carte?c=' + w.lng + ',' + w.lat + '&z=16&l0=ORTHOIMAGERY.ORTHOPHOTOS::GEOPORTAIL:OGC:WMTS(1)&permalink=yes', author: '', license: '', aerial: true };
+}
+function inFrance(w) { return w.lat > 41 && w.lat < 51.2 && w.lng > -5.5 && w.lng < 9.7; }
+function getPhotos(w) {
+if (photoCache[w.id]) return photoCache[w.id];
+var own = w.fotos.map(function (u) { return { src: u, link: u, author: '', license: '' }; });
+photoCache[w.id] = (own.length ? Promise.resolve(own) : Promise.all([
+commons('generator=search&gsrnamespace=6&gsrlimit=20&gsrsearch=' + encodeURIComponent(photoQuery(w))),
+commons('generator=geosearch&ggsnamespace=6&ggslimit=40&ggsradius=3000&ggscoord=' + w.lat + '|' + w.lng)
+]).then(function (r) { return r[0].concat(r[1]); })).then(function (list) {
+if (w.exact && inFrance(w)) { if (own.length) list = list.concat([aerial(w)]); else list = [aerial(w)].concat(list); }
+var seen = {}; return list.filter(function (x) { if (seen[x.src]) return false; seen[x.src] = 1; return true; }).slice(0, 6);
+});
+return photoCache[w.id];
+}
+function matches(w, p) {
+if (!w.actief) return false;
+var types = (p.watertypes || '').split(',').filter(Boolean);
+if (types.length && types.indexOf(w.type) < 0) return false;
+if (state.home && p['geen-max-km'] !== 'ja' && w.km != null) {
+var max = parseFloat(p['max-km']); if (!isNaN(max) && w.km > max) return false;
+}
+if (PLAS[w.type] && w.ha != null) {
+var mn = parseFloat(p['min-ha']); if (!isNaN(mn) && w.ha < mn) return false;
+if (p['max-ha'] && p['max-ha'] !== 'geen') { var mx = parseFloat(p['max-ha']); if (!isNaN(mx) && w.ha > mx) return false; }
+}
+if (p.nachtvissen === 'eis') {
+var want = (p.maanden || '').split(',').filter(Boolean);
+if (want.length && w.maanden.length && !want.some(function (m) { return w.maanden.indexOf(m) > -1; })) return false;
+}
+var b = p.boot;
+if ((b === 'rubberboot' || b === 'beide') && w.rubberboot === 'nee') return false;
+if ((b === 'voerboot' || b === 'beide') && w.voerboot === 'nee') return false;
+if (p.elektromotor === 'ja' && w.elektromotor === 'nee') return false;
+if (p.verbrandingsmotor === 'ja' && w.verbrandingsmotor === 'nee') return false;
+return true;
+}
+function sizeText(w) { var t = TYPE_LABEL[w.type] || w.type || ''; return w.ha != null ? (t ? t + ' · ' : '') + fmt(w.ha) + ' ha' : (t || '–'); }
+function keyRules(w) {
+var t = (w.regels || '').replace(/’/g, "'"), lo = t.toLowerCase(), out = [], m;
+function add(x) { if (out.indexOf(x) < 0) out.push(x); }
+if ((m = /(\d+)\s*(hengels|lijnen)/i.exec(t))) add('Max. ' + m[1] + ' ' + m[2].toLowerCase());
+if ((m = /max\.?\s*(\d+)\s*nachten/i.exec(t))) add('Max. ' + m[1] + ' nachten op één plek');
+if ((m = /sessies?\s+tot\s+(\d+)\s*uur/i.exec(t))) add('Sessies max. ' + m[1] + ' uur');
+if (/reserver/i.test(t)) add(/(\d+)\s*uur vooraf/i.test(t) ? 'Reserveren (' + /(\d+)\s*uur vooraf/i.exec(t)[1] + ' u vooraf)' : 'Reserveren verplicht');
+if (/'s nachts alleen plantaardig/i.test(t)) add("'s Nachts alleen plantaardig aas");
+else if (/plantaardig aas/i.test(t)) add('Alleen plantaardig aas');
+if (/terugzetten|no-?kill/i.test(t)) add('Direct terugzetten');
+if (/'s nachts (geen boot|niet varen|niet vanuit|alleen vanaf de kant|niet voeren)/i.test(t)) add("'s Nachts niet varen");
+if (/alleen elektromotor|geen benzinemotor/i.test(t)) add('Alleen elektromotor');
+else if ((m = /benzinemotor (?:tot|min\.?)\s*(\d+)\s*pk/i.exec(t))) add('Benzinemotor ' + (/min/i.test(m[0]) ? 'min. ' : 'max. ') + m[1] + ' pk');
+if ((m = /(?:lijn(?:en)?|vissen tot|hengels,)\s*max\.?\s*(\d+)\s*m\b/i.exec(t))) add('Lijn max. ' + m[1] + ' m');
+if (/jaarvignet/i.test(t)) add('Jaarvignet nodig');
+if (/toestemming/i.test(t)) add(/bivak/i.test(t) ? 'Bivak alleen met toestemming' : 'Vooraf toestemming nodig');
+if (/biwy toegestaan|bivvy toegestaan/i.test(t)) add('Bivvy toegestaan');
+if (/aggregaat verboden/i.test(t)) add('Geen aggregaat');
+if (/zwemvest verplicht/i.test(t)) add('Zwemvest verplicht');
+if (/genummerde stekken|aangewezen (sector|percelen|vijvers|oevertraject|trajecten)|alleen (de staart|vijver)|nachtzones/i.test(t)) add('Alleen aangewezen stekken');
+if (/om de week|even weken/i.test(t)) add('Om de week open');
+if (/(^|\. )weekend|weekendnachten|vrijdag(avond)? t\/m/i.test(lo)) add('Alleen weekenden');
+if (/voerkanon/i.test(t)) add('Geen voerkanon');
+if (/drone/i.test(t)) add('Geen drone');
+return out;
+}
+function rulesHTML(list, max) {
+if (!list.length) return '';
+return '<div class="sm-krules"><small>Extra regels</small><ul>' + list.slice(0, max).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div>';
+}
+function yesNo(v) { return v === 'ja' ? 'Toegestaan' : v === 'nee' ? 'Niet toegestaan' : 'Onbekend – check ter plaatse'; }
+function boatText(label, v) { return v === 'ja' ? label + ' toegestaan' : v === 'nee' ? label + ' verboden' : label + ': check ter plaatse'; }
+function nightText(list) { if (!list.length) return 'Nachtvissen: onbekend'; return list.length === 12 ? 'Nachtvissen toegestaan' : 'Nachtvissen toegestaan (' + monthsText(list) + ')'; }
+function btn(variant, href, label, extra) {
+return '<a data-button-016="" data-wf--button-animated--variant="' + variant + '" href="' + esc(href) + '" class="button-016 w-inline-block"' + (extra || '') + '><span class="button-016__inner"><span class="button-016__text">' + esc(label) + '</span>' + (/target/.test(extra || '') ? IC.ext : '') + '</span><span class="button-016__bg"></span></a>';
+}
+function openDetail(w) {
+var s = el('div', 'sm-sheet');
+s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-label', w.naam);
+var inner = el('div', 'sm-sheet-in',
+'<h3>' + esc(w.naam) + '</h3>' +
+'<p>' + esc(w.dep) + ' (' + esc(w.nr) + ') · ' + esc(TYPE_LABEL[w.type] || w.type) + (w.ha != null ? ' · ' + fmt(w.ha) + ' ha' : '') + (w.km != null ? ' · ≈ ' + Math.round(w.km) + ' km rijden' : '') + '</p>' +
+(w.status ? '<p><strong>⚠ ' + esc(w.status) + '</strong></p>' : '') +
+(w.beschrijving ? '<p>' + esc(w.beschrijving) + '</p>' : '') +
+(keyRules(w).length ? '<div><p class="sm-lbl">Belangrijkste regels</p><p>' + keyRules(w).map(esc).join('<br>') + '</p></div>' : '') +
+'<div><p class="sm-lbl">Nachtvissen</p><p>' + esc(monthsText(w.maanden)) + (w.regels ? ' — ' + esc(w.regels) : '') + '</p></div>' +
+'<div><p class="sm-lbl">Boten en motoren</p><p>Rubberboot: ' + yesNo(w.rubberboot) + '<br>Voerboot: ' + yesNo(w.voerboot) + '<br>Elektromotor: ' + yesNo(w.elektromotor) + '<br>Benzinemotor: ' + yesNo(w.verbrandingsmotor) + '</p></div>' +
+'<div><p class="sm-lbl">Bron</p><p>' + esc(w.bron || '–') + '</p></div>' +
+'<p style="font-size:13px">Regels veranderen jaarlijks. Check altijd het actuele arrêté préfectoral en de borden ter plaatse.</p>' +
+(w.federatie ? '<a href="' + esc(w.federatie) + '" target="_blank" rel="noopener" style="font-weight:600">Lees meer op federatie ↗</a>' : '') +
+'<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(w.lat + ',' + w.lng) + '" target="_blank" rel="noopener" style="font-weight:600">Bekijk op de kaart ↗</a>');
+var close = el('button', 'sm-btn', 'Sluiten'); close.type = 'button';
+inner.appendChild(close); s.appendChild(inner); document.body.appendChild(s);
+function done() { s.remove(); document.removeEventListener('keydown', onKey); }
+function onKey(e) { if (e.key === 'Escape') done(); }
+close.addEventListener('click', done);
+s.addEventListener('click', function (e) { if (e.target === s) done(); });
+document.addEventListener('keydown', onKey);
+close.focus();
+}
+function renderSwipe() {
+root.innerHTML = '';
+root.classList.add('is-swipe');
+var wrap = el('div', 'sm-wrap sm-swipe');
+var p = state.prefs;
+var w = state.deck[state.idx];
+var links = '<div class="sm-links">' + btn('primary', SAVED_URL, 'Bekijk mijn matches') + btn('secondary', ONBOARDING_URL, 'Wijzig voorkeuren') + '</div>';
+if (!state.deck.length) {
+wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Geen wateren gevonden</h2><p>Er zijn (nog) geen wateren die aan al je voorkeuren voldoen. Verruim bijvoorbeeld je afstand of de soorten water.</p>' + btn('primary', ONBOARDING_URL, 'Wijzig voorkeuren')));
+} else if (!w) {
+wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Je hebt alles gezien</h2><p>Dit waren alle ' + state.deck.length + ' wateren die bij je voorkeuren passen. Pas je voorkeuren aan voor meer wateren, of bekijk je matches.</p>' + links + '<button type="button" class="sm-btn is-ghost" data-act="reset">Opnieuw bekijken</button>'));
+} else {
+var stage = el('div', 'sm-stage');
+var card = el('div', 'sm-card');
+card.setAttribute('aria-label', w.naam);
+var fr = frPos(w.lat, w.lng);
+var where = state.home ? Math.round(w.km) + ' km' + (p.woonplaats ? ' <span class="dim">(vanaf ' + esc(p.woonplaats) + ')</span>' : '') : 'Afstand onbekend';
+var facts = [
+[IC.water, esc(TYPE_LABEL[w.type] || w.type || 'Water')],
+[IC.car, where],
+[IC.size, (w.type === 'kanaal' || w.type === 'rivier') ? 'Stromend water' + (w.plaats ? ' · parcours bij ' + esc(w.plaats) : '') : w.ha != null ? fmt(w.ha) + ' ha' : 'Oppervlak onbekend'],
+[IC.moon, esc(nightText(w.maanden))],
+[IC.rubber, esc(boatText('Rubberboot', w.rubberboot))],
+[IC.voer, esc(boatText('Voerboot', w.voerboot))]
+].filter(Boolean).map(function (f) { return '<li>' + f[0] + '<span>' + f[1] + '</span></li>'; }).join('');
+card.innerHTML =
+'<div class="sm-photo"><div class="sm-topo" style="background:' + topo(w.id) + '"></div><div class="sm-imgs"></div><div class="sm-fade"></div>' +
+'<span class="sm-pill">' + esc(w.dep) + ' (' + esc(w.nr) + ')</span>' +
+'<div class="sm-stamp like">STEK!</div><div class="sm-stamp nope">NEE</div>' +
+'<button type="button" class="sm-nav prev" data-act="photo-prev" aria-label="Vorige foto">' + IC.chevL + '</button>' +
+'<button type="button" class="sm-nav next" data-act="photo-next" aria-label="Volgende foto">' + IC.chevR + '</button>' +
+(inFrance(w) ? '<div class="sm-fr" role="img" aria-label="Ligging in Frankrijk: ' + esc(w.dep) + '"><div style="position:relative;width:100%;height:100%">' + FR + '<span class="mk" style="left:' + fr.x.toFixed(1) + '%;top:' + fr.y.toFixed(1) + '%">' + IC.mk + '</span></div></div>' : '') +
+'<div class="sm-dots"></div><a class="sm-credit" data-act="credit" target="_blank" rel="noopener" hidden></a></div>' +
+'<div class="sm-body"><div class="sm-intro"><h2 class="sm-name">' + esc(w.naam) + '</h2>' +
+(w.beschrijving ? '<p class="sm-desc">' + esc(w.beschrijving) + '</p>' : '') + '</div>' +
+'<ul class="sm-facts">' + facts + '</ul>' +
+rulesHTML(keyRules(w), 4) +
+(w.federatie ? '<div class="sm-cta">' + btn('secondary', w.federatie, 'Lees meer op federatie', ' target="_blank" rel="noopener" data-act="fed"') + '</div>' : '') +
+'</div>';
+bindPhotos(card, w);
+stage.appendChild(card);
+wrap.appendChild(stage);
+wrap.appendChild(el('div', '', links));
+bindDrag(card, w);
+root.appendChild(wrap);
+root.appendChild(el('div', 'sm-bar', '<div class="sm-bar-in"><p class="sm-hint">Swipe naar rechts om te bewaren, naar links om over te slaan. Of gebruik de pijltjestoetsen.</p><div class="sm-actions">' +
+'<button type="button" class="sm-btn-round" data-act="nope" aria-label="Overslaan">' + IC.close + '</button>' +
+'<span class="sm-count">' + (state.idx + 1) + ' / ' + state.deck.length + '</span>' +
+'<button type="button" class="sm-btn-round is-like" data-act="like" aria-label="Bewaar dit water">' + IC.heart + '</button></div></div>'));
+return;
+}
+root.appendChild(wrap);
+}
+function bindPhotos(card, w) {
+var box = card.querySelector('.sm-photo'), imgs = card.querySelector('.sm-imgs'), dots = card.querySelector('.sm-dots'), credit = card.querySelector('.sm-credit');
+var list = [], cur = 0;
+function show(i) {
+if (!list.length) return;
+cur = (i + list.length) % list.length;
+var nodes = imgs.children;
+for (var k = 0; k < nodes.length; k++) nodes[k].classList.toggle('is-on', k === cur);
+for (var d = 0; d < dots.children.length; d++) dots.children[d].classList.toggle('is-on', d === cur);
+var ph = list[cur];
+if (ph.aerial || ph.author || ph.license) { credit.hidden = false; credit.textContent = ph.aerial ? 'Luchtfoto © IGN' : 'Foto: ' + [ph.author, ph.license].filter(Boolean).join(' · '); credit.href = ph.link; }
+else credit.hidden = true;
+}
+card.querySelector('.sm-nav.prev').addEventListener('click', function (e) { e.stopPropagation(); show(cur - 1); });
+card.querySelector('.sm-nav.next').addEventListener('click', function (e) { e.stopPropagation(); show(cur + 1); });
+getPhotos(w).then(function (ph) {
+if (!card.isConnected) return;
+ph.forEach(function (p, i) {
+var im = document.createElement('img');
+im.className = 'sm-img'; im.alt = i === 0 ? 'Foto van ' + w.naam : ''; im.draggable = false; im.decoding = 'async';
+im.loading = i === 0 ? 'eager' : 'lazy';
+im.onerror = function () { if (p.aerial && !im.dataset.retry) { im.dataset.retry = 1; setTimeout(function () { im.src = p.src + '&retry=1'; }, 1500); return; } var idx = list.indexOf(p); if (idx > -1) { list.splice(idx, 1); im.remove(); if (dots.children[idx]) dots.children[idx].remove(); box.classList.toggle('has-many', list.length > 1); show(Math.min(cur, list.length - 1)); } };
+im.src = p.src;
+imgs.appendChild(im); list.push(p);
+if (ph.length > 1) dots.appendChild(document.createElement('i'));
+});
+box.classList.toggle('has-many', list.length > 1);
+show(0);
+});
+var nxt = state.deck[state.idx + 1]; if (nxt) getPhotos(nxt).then(function (l) { if (l[0]) { var pre = new Image(); pre.src = l[0].src; } });
+}
+function decide(kind) {
+var w = state.deck[state.idx]; if (!w || state.busy) return;
+state.busy = true;
+var card = root.querySelector('.sm-card');
+if (card) {
+card.style.transition = 'transform .34s cubic-bezier(.2,.8,.2,1)';
+card.style.transform = 'translateX(' + (kind === 'like' ? 1.2 : -1.2) * window.innerWidth + 'px) rotate(' + (kind === 'like' ? 20 : -20) + 'deg)';
+var st = card.querySelector(kind === 'like' ? '.sm-stamp.like' : '.sm-stamp.nope'); if (st) st.style.opacity = 1;
+}
+if (state.seen.indexOf(w.id) < 0) state.seen.push(w.id);
+if (kind === 'like' && state.saved.indexOf(w.id) < 0) { state.saved.push(w.id); toast(w.naam + ' bewaard'); }
+saveJSON();
+setTimeout(function () { state.idx++; state.busy = false; renderSwipe(); }, 300);
+}
+function bindDrag(card, w) {
+var sx = 0, dx = 0, drag = false, likeEl = card.querySelector('.sm-stamp.like'), nopeEl = card.querySelector('.sm-stamp.nope');
+card.addEventListener('pointerdown', function (e) {
+if (e.target.closest('[data-act]')) return;
+drag = true; sx = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.classList.add('is-drag'); card.style.transition = 'none';
+});
+card.addEventListener('pointermove', function (e) {
+if (!drag) return; dx = e.clientX - sx;
+card.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 24) + 'deg)';
+likeEl.style.opacity = Math.max(0, Math.min(1, dx / 100)); nopeEl.style.opacity = Math.max(0, Math.min(1, -dx / 100));
+});
+function end() {
+if (!drag) return; drag = false; card.classList.remove('is-drag');
+if (dx > 100) decide('like'); else if (dx < -100) decide('nope');
+else { card.style.transition = 'transform .25s ease'; card.style.transform = ''; likeEl.style.opacity = 0; nopeEl.style.opacity = 0; }
+}
+card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+}
+root.addEventListener('click', function (e) {
+var a = e.target.closest('[data-act]'); if (!a) return;
+var act = a.getAttribute('data-act');
+if (act === 'like' || act === 'nope') decide(act);
+else if (act === 'info') openDetail(state.deck[state.idx]);
+else if (act === 'reset') { state.seen = []; saveJSON(); buildDeck(); renderSwipe(); }
+else if (act === 'remove') { var id = a.getAttribute('data-id'); state.saved = state.saved.filter(function (x) { return x !== id; }); saveJSON(); renderSaved(); }
+else if (act === 'more') { var w = state.waters.filter(function (x) { return x.id === a.getAttribute('data-id'); })[0]; if (w) openDetail(w); }
+else if (act === 'view') { state.view = a.getAttribute('data-view'); renderSaved(); }
+});
+document.addEventListener('keydown', function (e) {
+if (MODE !== 'swipe' || document.querySelector('.sm-sheet')) return;
+if (/input|textarea|select/i.test((e.target.tagName || ''))) return;
+if (e.key === 'ArrowRight') decide('like'); else if (e.key === 'ArrowLeft') decide('nope');
+});
+function buildDeck() {
+var p = state.prefs;
+var all = state.waters.filter(function (w) { return matches(w, p); });
+all.sort(function (a, b) { return (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km); });
+state.deck = all.filter(function (w) { return state.seen.indexOf(w.id) < 0; });
+state.matchCount = all.length;
+state.idx = 0;
+if (!state.deck.length && all.length) { state.deck = all; state.idx = all.length; }
+}
+function renderSaved() {
+root.innerHTML = '';
+var wrap = el('div', 'sm-wrap sm-wide');
+var list = state.saved.map(function (id) { return state.waters.filter(function (w) { return w.id === id; })[0]; }).filter(Boolean);
+var view = state.view || 'kaarten';
+var head = el('div', 'sm-head');
+head.innerHTML = '<h1 class="sm-h1">Bewaarde stekken</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+(list.length ? '<div class="sm-toggle" role="group" aria-label="Weergave"><button type="button" data-act="view" data-view="kaarten" aria-pressed="' + (view === 'kaarten') + '">Kaarten</button><button type="button" data-act="view" data-view="vergelijk" aria-pressed="' + (view === 'vergelijk') + '">Vergelijken</button></div>' : '') +
+'<a class="sm-chip" href="' + SWIPE_URL + '">← Verder swipen</a></div>';
+wrap.appendChild(head);
+if (!list.length) {
+wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Nog niets bewaard</h2><p>Swipe naar rechts op een water dat je ziet zitten, dan verschijnt het hier.</p><a class="sm-btn" href="' + SWIPE_URL + '">Start met swipen</a>'));
+} else if (view === 'vergelijk') {
+var rv = function (v) { return v === 'ja' ? '✓ Toegestaan' : v === 'nee' ? '✕ Verboden' : '? Onbekend'; };
+var rows = [['Departement', function (w) { return esc(w.dep) + ' (' + esc(w.nr) + ')'; }], ['Afstand', function (w) { return w.km != null ? '≈ ' + Math.round(w.km) + ' km · ' + driveText(w.km) : 'onbekend'; }], ['Type', function (w) { return esc(TYPE_LABEL[w.type] || w.type); }], ['Oppervlak', function (w) { return w.ha != null ? fmt(w.ha) + ' ha' : '–'; }], ['Nacht', function (w) { return esc(monthsText(w.maanden)); }], ['Rubberboot', function (w) { return rv(w.rubberboot); }], ['Voerboot', function (w) { return rv(w.voerboot); }], ['Elektromotor', function (w) { return rv(w.elektromotor); }], ['Benzinemotor', function (w) { return rv(w.verbrandingsmotor); }], ['Regels', function (w) { var k = keyRules(w); return k.length ? k.map(esc).join('<br>') : '–'; }], ['Let op', function (w) { return esc(w.status || '–'); }]];
+var t = '<div class="sm-table-wrap"><table class="sm-table"><thead><tr><th scope="col">Water</th>' + list.map(function (w) { return '<th scope="col" style="color:#FAF6F1;text-transform:none;font-size:14px;letter-spacing:0">' + esc(w.naam) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+rows.map(function (r) { return '<tr><th scope="row">' + r[0] + '</th>' + list.map(function (w) { return '<td>' + r[1](w) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+wrap.appendChild(el('div', '', t));
+} else if (window.SMTiles) { wrap.appendChild(window.SMTiles(list));
+} else {
+var grid = el('div', 'sm-grid');
+list.forEach(function (w) {
+grid.appendChild(el('article', 'sm-tile',
+'<h3>' + esc(w.naam) + '</h3>' +
+'<dl><dt>Waar</dt><dd>' + esc(w.dep) + ' (' + esc(w.nr) + ')</dd><dt>Afstand</dt><dd>' + (w.km != null ? '≈ ' + Math.round(w.km) + ' km' : 'onbekend') + '</dd><dt>Type</dt><dd>' + esc(sizeText(w)) + '</dd><dt>Nacht</dt><dd>' + esc(monthsText(w.maanden)) + '</dd></dl>' +
+(w.status ? '<p class="sm-note" style="color:#F3C9B8">⚠ ' + esc(w.status) + '</p>' : '') +
+'<div class="sm-tile-actions"><button type="button" class="sm-x" data-act="remove" data-id="' + esc(w.id) + '">Verwijderen</button><button type="button" class="sm-more" data-act="more" data-id="' + esc(w.id) + '">Meer info</button></div>'));
+});
+wrap.appendChild(grid);
+}
+wrap.appendChild(el('p', 'sm-note', 'Regels veranderen jaarlijks. Check altijd het actuele arrêté préfectoral van het departement en de borden ter plaatse.'));
+root.appendChild(wrap);
+}
+window.SMX = { state: state, getPhotos: getPhotos, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, TYPE_LABEL: TYPE_LABEL };
+function fail(msg) { root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><h2 class="sm-h1" style="font-size:26px">Even geduld</h2><p>' + esc(msg) + '</p></div></div>'; }
+root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><p>Wateren laden…</p></div></div>';
+if (!SHEET_CSV_URL) { fail('De lijst met wateren is nog niet gekoppeld.'); return; }
+waitMs().then(function () { return ms().getCurrentMember(); }).then(function (res) {
+var m = res && res.data;
+if (!m) { window.location.href = '/'; return; }
+state.member = m; state.prefs = m.customFields || {};
+if (MODE === 'swipe' && state.prefs['onboarding-klaar'] !== 'ja') { window.location.href = ONBOARDING_URL; return; }
+return Promise.all([
+loadJSON(),
+geocode(state.prefs.woonplaats),
+fetch(SHEET_CSV_URL).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }),
+fetch(FED_CSV_URL).then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; })
+]).then(function (out) {
+if (/url/.test(out[3] || '')) parseCSV(out[3]).forEach(function (f) { var n = String(f.nr || '').replace(/\D/g, ''); if (n.length === 1) n = '0' + n; if (n && /^https?:\/\//.test(f.url || '')) FED[n] = f.url; });
+state.home = out[1];
+state.waters = parseCSV(out[2]).map(normalize).filter(function (w) { return w.id && w.naam && !isNaN(w.lat) && !isNaN(w.lng); });
+state.waters.forEach(function (w) { w.km = state.home ? hav(state.home, w) * ROAD_FACTOR : null; });
+if (MODE === 'bewaard') renderSaved(); else { buildDeck(); renderSwipe(); }
+});
+}).catch(function () { fail('De wateren konden niet worden geladen. Vernieuw de pagina en probeer het opnieuw.'); });
+})();
+</script>

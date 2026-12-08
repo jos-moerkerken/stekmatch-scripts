@@ -1,0 +1,299 @@
+<!-- StekMatch bewaard: kaarten met foto's + Google Maps (v1, 3-12-2026). Gebruikt window.SMX uit het hoofdscript (site-footer). -->
+<style>
+.sm-mapsbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:-4px 0 4px}
+.sm-mapsbar p{margin:0;font-size:14px;color:var(--muted)}
+.sm-mapsbar .sm-mapsbtn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:rgba(250,246,241,.06);color:var(--cream);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.sm-mapsbar .sm-mapsbtn:hover{border-color:var(--muted)}
+.sm-mapsbar svg,.sm-tgo svg{width:18px;height:18px;flex:0 0 18px}
+.sm-mapshelp{width:100%;font-size:14px;color:var(--muted)}
+.sm-mapshelp summary{cursor:pointer;color:var(--cream);font-weight:600}
+.sm-mapshelp ol{margin:8px 0 0;padding-left:20px;line-height:1.6}
+.sm-mapshelp a{color:var(--cream)}
+.sm-grid.sm-grid2{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}
+.sm-tile.sm-tile2{padding:0;gap:0;overflow:hidden;background:var(--card,#1D1A16);transition:transform .2s ease,border-color .2s ease}
+.sm-tile.sm-tile2:hover{transform:translateY(-2px);border-color:#6A655D}
+.sm-tph{position:relative;aspect-ratio:16/10;overflow:hidden;background-size:cover}
+.sm-timgs img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s ease}
+.sm-timgs img.on{opacity:1}
+.sm-tph:after{content:"";position:absolute;inset:auto 0 0;height:45%;background:linear-gradient(transparent,rgba(29,26,22,.85));pointer-events:none}
+.sm-tpill{position:absolute;top:12px;left:12px;z-index:2;background:rgba(29,26,22,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(250,246,241,.25);padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;color:var(--cream)}
+.sm-tdel{position:absolute;top:10px;right:10px;z-index:2;width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.sm-tdel svg{width:20px;height:20px}
+.sm-tdel:hover{background:#9E340E}
+.sm-tnav{position:absolute;top:50%;z-index:2;width:32px;height:32px;margin-top:-16px;border-radius:50%;border:none;background:rgba(29,26,22,.5);display:grid;place-items:center;cursor:pointer;padding:0;opacity:0;transition:opacity .2s}
+.sm-tnav svg{width:16px;height:16px}
+.sm-tnav.prev{left:10px}.sm-tnav.next{right:10px}
+.sm-tile2:hover .sm-tnav,.sm-tnav:focus-visible{opacity:1}
+@media (hover:none){.sm-tnav{opacity:1}}
+.sm-tdots{position:absolute;left:0;right:0;bottom:10px;z-index:2;display:flex;justify-content:center;gap:5px}
+.sm-tdots i{width:6px;height:6px;border-radius:50%;background:rgba(250,246,241,.45)}
+.sm-tdots i.on{background:var(--cream)}
+.sm-tcredit{position:absolute;right:10px;bottom:8px;z-index:2;font-size:10px;color:rgba(250,246,241,.7);text-decoration:none;max-width:40%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sm-tbody{padding:18px 18px 18px;display:flex;flex-direction:column;gap:14px;flex:1}
+.sm-tbody h3{margin:0;font-size:21px;line-height:1.2;font-weight:800;letter-spacing:-.02em;color:var(--cream)}
+.sm-tf{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:0}
+.sm-tf>div{display:flex;align-items:center;gap:9px;min-width:0}
+.sm-tf dt{flex:0 0 20px;display:flex}
+.sm-tf dt svg{width:20px;height:20px}
+.sm-tf dd{margin:0;font-size:14px;font-weight:600;color:#E4DBCF;line-height:1.35}
+.sm-tf .dim{color:#8A847A;font-weight:500}
+.sm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sm-tnote{margin:0;font-size:13px;line-height:1.45;color:#F3C9B8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sm-tile2 .sm-tile-actions{padding-top:2px}
+.sm-tile2 .sm-tile-actions>*{flex:1;height:42px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}
+.sm-tgo{background:transparent;color:var(--cream);border:1px solid var(--line)}
+.sm-tgo:hover{border-color:var(--muted)}
+@media (max-width:420px){.sm-grid.sm-grid2{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){.sm-tile.sm-tile2,.sm-timgs img{transition:none}}
+</style>
+<script>
+(function () {
+var PIN = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 1.7a6 6 0 0 0-6 6c0 4.5 6 10.6 6 10.6s6-6.1 6-10.6a6 6 0 0 0-6-6zm0 8.4a2.4 2.4 0 1 1 0-4.8 2.4 2.4 0 0 1 0 4.8z"/></svg>';
+var DL = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M9.2 2.5h1.6v8.3l3-3 1.1 1.1L10 13.8 5.1 8.9l1.1-1.1 3 3V2.5zM3.3 15.8h13.4v1.7H3.3z"/></svg>';
+function X() { return window.SMX; }
+function gmUrl(w) {
+  var q = w.exact ? w.lat.toFixed(6) + ',' + w.lng.toFixed(6) : [w.naam.split(/\s+[–-]\s+/)[0].replace(/\(.*?\)/g, '').trim(), w.plaats, 'France'].filter(Boolean).join(', ');
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+}
+function night(m) { var x = X(); return !m.length ? '<span class="dim">Nacht onbekend</span>' : m.length === 12 ? 'Nacht: hele jaar' : 'Nacht: ' + x.esc(x.monthsText(m)); }
+function size(w) { var x = X(); return (w.type === 'kanaal' || w.type === 'rivier') ? 'Stromend water' : w.ha != null ? x.fmt(w.ha) + ' ha' : '<span class="dim">Opp. onbekend</span>'; }
+function tile(w) {
+  var x = X(), e = x.esc, IC = x.IC;
+  var a = document.createElement('article');
+  a.className = 'sm-tile sm-tile2';
+  var f = [
+    ['Type water', IC.water, e(x.TYPE_LABEL[w.type] || w.type || 'Water')],
+    ['Afstand', IC.car, w.km != null ? '≈ ' + Math.round(w.km) + ' km' : '<span class="dim">Afstand onbekend</span>'],
+    ['Oppervlak', IC.size, size(w)],
+    ['Nachtvissen', IC.moon, night(w.maanden)]
+  ].map(function (r) { return '<div><dt>' + r[1] + '<span class="sm-sr">' + r[0] + '</span></dt><dd>' + r[2] + '</dd></div>'; }).join('');
+  a.innerHTML =
+    '<div class="sm-tph" style="background:' + x.topo(w.id) + '"><div class="sm-timgs"></div>' +
+    '<span class="sm-tpill">' + e(w.dep) + ' (' + e(w.nr) + ')</span>' +
+    '<button type="button" class="sm-tdel" data-act="remove" data-id="' + e(w.id) + '" aria-label="' + e(w.naam) + ' verwijderen uit bewaard" title="Verwijderen uit bewaard">' + IC.heart + '</button>' +
+    '<button type="button" class="sm-tnav prev" aria-label="Vorige foto" hidden>' + IC.chevL + '</button><button type="button" class="sm-tnav next" aria-label="Volgende foto" hidden>' + IC.chevR + '</button>' +
+    '<div class="sm-tdots"></div><a class="sm-tcredit" target="_blank" rel="noopener" hidden></a></div>' +
+    '<div class="sm-tbody"><h3>' + e(w.naam) + '</h3><dl class="sm-tf">' + f + '</dl>' +
+    (w.status ? '<p class="sm-tnote" title="' + e(w.status) + '">⚠ ' + e(w.status) + '</p>' : '') +
+    '<div class="sm-tile-actions" style="margin-top:auto"><button type="button" class="sm-more" data-act="more" data-id="' + e(w.id) + '">Meer info</button>' +
+    '<a class="sm-tgo" href="' + gmUrl(w) + '" target="_blank" rel="noopener" title="' + (w.exact ? 'Open de ligging in Google Maps en tik op Opslaan' : 'Ligging niet exact bekend: Google Maps zoekt op naam en plaats') + '">' + PIN + 'Google Maps</a></div></div>';
+  return a;
+}
+function photos(a, w) {
+  var x = X(), box = a.querySelector('.sm-timgs'), dots = a.querySelector('.sm-tdots'), cr = a.querySelector('.sm-tcredit'), cur = 0, list = [];
+  function show(i) {
+    if (!list.length) return;
+    cur = (i + list.length) % list.length;
+    var p = list[cur], img = box.children[cur];
+    if (!img.src) img.src = p.src;
+    [].forEach.call(box.children, function (m, k) { m.classList.toggle('on', k === cur); });
+    [].forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === cur); });
+    cr.hidden = !(p.author || p.aerial); cr.textContent = p.aerial ? '© IGN – luchtfoto' : (p.author ? '© ' + p.author : ''); cr.href = p.link || '#';
+  }
+  a.querySelector('.prev').addEventListener('click', function () { show(cur - 1); });
+  a.querySelector('.next').addEventListener('click', function () { show(cur + 1); });
+  x.getPhotos(w).then(function (ph) {
+    list = ph || [];
+    list.forEach(function (p, i) {
+      var img = document.createElement('img'); img.alt = i === 0 ? 'Foto bij ' + w.naam : ''; img.decoding = 'async';
+      img.onerror = function () { img.remove(); list.splice(list.indexOf(p), 1); if (cur >= list.length) cur = 0; dots.innerHTML = list.length > 1 ? list.map(function () { return '<i></i>'; }).join('') : ''; show(cur); };
+      box.appendChild(img);
+    });
+    if (list.length > 1) { dots.innerHTML = list.map(function () { return '<i></i>'; }).join(''); a.querySelectorAll('.sm-tnav').forEach(function (b) { b.hidden = false; }); }
+    show(0);
+  });
+}
+function kml(list) {
+  var x = X(), e = x.esc;
+  var cd = function (s) { return String(s).replace(/]]>/g, ']]&gt;'); };
+  var pm = list.map(function (w) {
+    var d = [e(w.dep) + ' (' + e(w.nr) + ') · ' + e(x.TYPE_LABEL[w.type] || w.type || ''), w.ha != null ? x.fmt(w.ha) + ' ha' : '', w.maanden.length ? 'Nachtvissen: ' + e(x.monthsText(w.maanden)) : '', w.exact ? '' : 'Let op: ligging bij benadering (centrum van ' + e(w.plaats || 'de plaats') + ').', w.federatie ? '<a href="' + e(w.federatie) + '">Federatie</a>' : ''].filter(Boolean).join('<br>');
+    return '<Placemark><name>' + e(w.naam) + '</name><description><![CDATA[' + cd(d) + ']]></description><Point><coordinates>' + w.lng.toFixed(6) + ',' + w.lat.toFixed(6) + ',0</coordinates></Point></Placemark>';
+  }).join('');
+  var xml = '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>StekMatch – bewaarde stekken</name>' + pm + '</Document></kml>';
+  var u = URL.createObjectURL(new Blob([xml], { type: 'application/vnd.google-earth.kml+xml' }));
+  var l = document.createElement('a'); l.href = u; l.download = 'StekMatch-bewaarde-stekken.kml'; document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(function () { URL.revokeObjectURL(u); }, 2000);
+}
+window.SMTiles = function (list) {
+  var out = document.createElement('div');
+  out.style.cssText = 'display:flex;flex-direction:column;gap:16px';
+  var bar = document.createElement('div');
+  bar.className = 'sm-mapsbar';
+  bar.innerHTML = '<p>' + list.length + (list.length === 1 ? ' bewaard water' : ' bewaarde wateren') + '</p>' +
+    '<button type="button" class="sm-mapsbtn">' + DL + 'Alles naar Google Maps (KML)</button>' +
+    '<details class="sm-mapshelp"><summary>Hoe zet ik mijn stekken in Google Maps?</summary><ol>' +
+    '<li><b>Eén water:</b> klik op een kaart op <b>Google Maps</b> en tik daar op <b>Opslaan</b> om het aan een eigen lijst toe te voegen (bijv. "StekMatch").</li>' +
+    '<li><b>Alles tegelijk:</b> klik op <b>Alles naar Google Maps (KML)</b>, ga naar <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Google My Maps</a>, kies <b>Nieuwe kaart maken</b> → <b>Importeren</b> en selecteer het bestand. De kaart staat daarna ook in de Google Maps-app bij je opgeslagen kaarten.</li>' +
+    '<li>Wateren zonder exacte ligging krijgen de pin in het centrum van de plaats; dat staat er dan bij.</li></ol></details>';
+  bar.querySelector('.sm-mapsbtn').addEventListener('click', function () { kml(list); });
+  var grid = document.createElement('div');
+  grid.className = 'sm-grid sm-grid2';
+  var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (en) {
+    en.forEach(function (t) { if (t.isIntersecting) { io.unobserve(t.target); photos(t.target, t.target._w); } });
+  }, { rootMargin: '300px' }) : null;
+  list.forEach(function (w) { var a = tile(w); a._w = w; grid.appendChild(a); if (io) io.observe(a); else photos(a, w); });
+  out.appendChild(bar); out.appendChild(grid);
+  return out;
+};
+})();
+</script>
+<!-- StekMatch bewaard: beelden & verslagen (v1, 4-12-2026). Gebruikt window.SMM (geregistreerd script stekmatchmedia: kolommen media + drukte uit de Sheet). -->
+<style>
+.sm-tvid{position:absolute;left:12px;bottom:10px;z-index:3;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;border:1px solid rgba(250,246,241,.25);background:rgba(29,26,22,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--cream);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.sm-tvid:hover{background:rgba(29,26,22,.8)}
+.sm-tvid b{color:#E0603A;font-size:10px}
+.sm-media{display:flex;flex-direction:column;gap:8px}
+.sm-media .sm-mi{display:flex;align-items:center;gap:12px;padding:8px;border-radius:14px;background:rgba(48,45,40,.06);text-decoration:none;color:#302D28}
+.sm-media .sm-mi:hover{background:rgba(48,45,40,.11)}
+.sm-mi .th{position:relative;flex:0 0 112px;height:63px;border-radius:9px;overflow:hidden;background:#302D28 center/cover no-repeat;display:grid;place-items:center;color:#FAF6F1;font-size:12px;font-weight:700}
+.sm-mi .th i{width:30px;height:30px;border-radius:50%;background:rgba(29,26,22,.6);display:grid;place-items:center;font-style:normal;font-size:12px}
+.sm-mi span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sm-mi strong{font-size:14px;line-height:1.3;color:#302D28}
+.sm-mi small{font-size:12px;line-height:1.3;color:#6A655D}
+.sm-media .sm-mi.is-news{background:#F6E1D8;border:1px solid #E7B7A3}
+.sm-mi.is-news strong{color:#9E340E}
+.sm-media .sm-mnote{font-size:12px;line-height:1.45;color:#6A655D}
+</style>
+<script>
+(function () {
+var TY = { vangst: 'Vangst', drone: 'Dronebeelden', wedstrijd: 'Wedstrijd', nieuws: 'Nieuws', uitzetting: 'Uitzetting', verslag: 'Verslag' };
+var Y = new Date().getFullYear();
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function yt(u) { var m = /(?:[?&]v=|youtu\.be\/|\/shorts\/|\/embed\/)([\w-]{11})/.exec(u); return m ? m[1] : null; }
+function host(u) { try { var h = new URL(u).hostname.replace(/^www\./, ''); return /youtube\.com$|youtu\.be$/.test(h) ? 'YouTube' : h; } catch (e) { return ''; } }
+function isNews(a) { return a.t === 'nieuws' && a.j && a.j >= Y - 2; }
+// Max. 3: recent nieuws bovenaan, dan nieuwste eerst; ouder dan 8 jaar alleen als er niets anders is.
+function pick(id) {
+  var x = window.SMM && window.SMM[id];
+  if (!x || !x.m.length) return [];
+  var all = x.m.slice().sort(function (a, b) { return (isNews(b) - isNews(a)) || (b.j - a.j); });
+  var fresh = all.filter(function (a) { return !a.j || a.j >= Y - 8; });
+  return (fresh.length ? fresh : all).slice(0, 3);
+}
+function label(list) {
+  var v = list.filter(function (a) { return yt(a.u); }).length;
+  if (v) return '<b>▶</b>' + v + (v === 1 ? ' video' : " video's");
+  return list.length + (list.length === 1 ? ' verslag' : ' verslagen');
+}
+function deco(a) {
+  var w = a._w; if (!w || a.querySelector('.sm-tvid')) return;
+  var list = pick(w.id); if (!list.length) return;
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'sm-tvid'; b.setAttribute('data-act', 'more'); b.setAttribute('data-id', w.id);
+  b.title = 'Bekijk beelden en verslagen in Meer info';
+  b.innerHTML = label(list);
+  var ph = a.querySelector('.sm-tph'); if (ph) ph.appendChild(b);
+}
+function decoAll() { [].forEach.call(document.querySelectorAll('.sm-tile2'), deco); }
+function block(id) {
+  var list = pick(id); if (!list.length) return null;
+  var d = document.createElement('div');
+  d.className = 'sm-media';
+  d.innerHTML = '<p class="sm-lbl">Beelden &amp; verslagen</p>' + list.map(function (a) {
+    var v = yt(a.u), n = isNews(a), t = (n ? '⚠ ' : '') + (TY[a.t] || 'Video') + (a.j ? ' · ' + a.j : '');
+    var sub = host(a.u) + (n ? ' · actueel bericht over dit water' : '');
+    var th = v ? '<span class="th" style="background-image:url(https://i.ytimg.com/vi/' + v + '/mqdefault.jpg)"><i>▶</i></span>' : '<span class="th">' + esc(host(a.u) || 'Link') + '</span>';
+    return '<a class="sm-mi' + (n ? ' is-news' : '') + '" href="' + esc(a.u) + '" target="_blank" rel="noopener">' + th + '<span><strong>' + esc(t) + '</strong><small>' + esc(sub) + ' ↗</small></span></a>';
+  }).join('') + '<p class="sm-mnote">Gevonden op YouTube en andere sites; niet gemaakt door StekMatch. Jaartal bij benadering.</p>';
+  return d;
+}
+var lastId = null;
+document.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('[data-act="more"]'); if (t) lastId = t.getAttribute('data-id'); }, true);
+new MutationObserver(function (ms) {
+  ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) {
+    if (n.nodeType !== 1 || !n.classList.contains('sm-sheet') || !lastId) return;
+    var inner = n.querySelector('.sm-sheet-in'), b = inner && block(lastId); if (!b) return;
+    var lbl = inner.querySelector('.sm-lbl'), at = lbl ? lbl.parentNode : null;
+    inner.insertBefore(b, at && at.parentNode === inner ? at : inner.querySelector('.sm-btn'));
+  }); });
+}).observe(document.body, { childList: true });
+var root = document.querySelector('[data-sm-app="bewaard"]');
+if (root) new MutationObserver(decoAll).observe(root, { childList: true, subtree: true });
+document.addEventListener('smm', decoAll);
+})();
+</script>
+<!-- StekMatch bewaard: infovenster "Meer info" als gecentreerd venster in twee kolommen (v1, 4-12-2026). Alleen /bewaard; het hoofdscript maakt het venster (openDetail), dit script deelt het in. -->
+<style>
+.sm-sheet{align-items:center;padding:24px;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.sm-sheet .sm-sheet-in{position:relative;max-width:980px;max-height:min(88vh,860px);border-radius:28px;padding:36px 40px 32px;gap:16px;box-shadow:0 30px 80px rgba(0,0,0,.45);animation:smdIn .22s ease-out}
+@keyframes smdIn{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.sm-sheet .sm-sheet-in>h3{font-size:34px;line-height:1.05;padding-right:56px}
+.sm-sheet .sm-sheet-in>h3+p{font-size:14px;font-weight:600;color:#6A655D;margin-top:-6px}
+.sm-sheet .sm-dx{position:absolute;top:22px;right:22px;width:44px;height:44px;padding:0;border-radius:50%;background:rgba(48,45,40,.08);color:#302D28;display:grid;place-items:center}
+.sm-sheet .sm-dx:hover{background:rgba(48,45,40,.16)}
+.sm-sheet .sm-dx svg{width:20px;height:20px}
+.sm-dgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:6px}
+.sm-dcol{display:flex;flex-direction:column;gap:12px;min-width:0}
+.sm-dcol>p{font-size:15px}
+.sm-dsec{background:rgba(48,45,40,.05);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.sm-dsec p{font-size:14px!important;line-height:1.55}
+.sm-sheet-in .sm-dsec .sm-lbl{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#8A847A;font-weight:700}
+.sm-dwarn{border-radius:14px;background:#F6E1D8;border:1px solid #E7B7A3;padding:10px 14px}
+.sm-dwarn,.sm-dwarn strong{color:#9E340E!important;font-size:14px!important}
+.sm-dcol .sm-media{gap:8px}
+.sm-dcol .sm-media>.sm-lbl{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#8A847A;font-weight:700}
+.sm-dlinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.sm-sheet-in .sm-dlinks a{display:inline-flex;align-items:center;height:42px;padding:0 18px;border-radius:999px;background:#302D28;color:#FAF6F1;font-size:14px;font-weight:600!important;text-decoration:none}
+.sm-sheet-in .sm-dlinks a+a{background:transparent;color:#302D28;border:1px solid #CFC7BC}
+.sm-sheet-in .sm-dlinks a:hover{opacity:.88}
+.sm-dnote{font-size:12px!important;line-height:1.5!important;color:#8A847A!important}
+@media (max-width:760px){
+.sm-sheet{padding:12px}
+.sm-sheet .sm-sheet-in{padding:24px 20px 24px;border-radius:22px;max-height:92vh}
+.sm-sheet .sm-sheet-in>h3{font-size:26px}
+.sm-sheet .sm-dx{top:14px;right:14px;width:40px;height:40px}
+.sm-dgrid{grid-template-columns:1fr;gap:12px}
+}
+@media (prefers-reduced-motion:reduce){.sm-sheet .sm-sheet-in{animation:none}}
+</style>
+<script>
+(function () {
+if (!document.querySelector('[data-sm-app="bewaard"]')) return;
+var XI = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M5.3 4.1 10 8.8l4.7-4.7 1.2 1.2-4.7 4.7 4.7 4.7-1.2 1.2-4.7-4.7-4.7 4.7-1.2-1.2 4.7-4.7-4.7-4.7z"/></svg>';
+function layout(inner) {
+  if (inner.getAttribute('data-l')) return;
+  inner.setAttribute('data-l', '1');
+  var h = inner.querySelector('h3'), meta = h && h.nextElementSibling;
+  var grid = document.createElement('div'), L = document.createElement('div'), R = document.createElement('div'), links = document.createElement('div');
+  grid.className = 'sm-dgrid'; L.className = R.className = 'sm-dcol'; links.className = 'sm-dlinks';
+  var note = null;
+  [].slice.call(inner.children).forEach(function (c) {
+    if (c === h || c === meta || c.classList.contains('sm-ivw')) return;
+    if (c.tagName === 'BUTTON') { c.classList.add('sm-dx'); c.innerHTML = XI; c.setAttribute('aria-label', 'Sluiten'); c.title = 'Sluiten'; return; }
+    if (c.classList.contains('sm-media')) { R.insertBefore(c, R.firstChild); return; }
+    if (c.tagName === 'A') { links.appendChild(c); return; }
+    if (c.tagName === 'P' && c.querySelector('strong') && /^\s*⚠/.test(c.textContent)) { c.className = 'sm-dwarn'; L.appendChild(c); return; }
+    if (c.tagName === 'P' && /arrêté|Regels veranderen/.test(c.textContent)) { note = c; c.className = 'sm-dnote'; c.removeAttribute('style'); return; }
+    if (c.tagName === 'DIV' && c.querySelector('.sm-lbl')) c.classList.add('sm-dsec');
+    L.appendChild(c);
+  });
+  if (links.children.length) R.appendChild(links);
+  if (note) R.appendChild(note);
+  grid.appendChild(L); grid.appendChild(R);
+  inner.appendChild(grid);
+  inner.scrollTop = 0;
+  var x = inner.querySelector('.sm-dx'); if (x) x.focus({ preventScroll: true });
+}
+new MutationObserver(function (ms) {
+  ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) {
+    if (n.nodeType === 1 && n.classList.contains('sm-sheet')) { var i = n.querySelector('.sm-sheet-in'); if (i) layout(i); }
+  }); });
+}).observe(document.body, { childList: true });
+})();
+</script>
+<!-- StekMatch bewaard: lichte tegels in Secondary/500 (base) (v1, 4-12-2026). -->
+<style>
+.sm-tile.sm-tile2{background:var(--_color---secondary--500-base,#CCBFAE);border-color:transparent;box-shadow:0 10px 28px rgba(0,0,0,.28)}
+.sm-tile.sm-tile2:hover{border-color:var(--_color---secondary--600,#AA9C8A)}
+.sm-tile2 .sm-tbody h3{color:#302D28}
+.sm-tile2 .sm-tf dd{color:#302D28}
+.sm-tile2 .sm-tf .dim{color:var(--_color---secondary--800,#64594B)}
+.sm-tile2 .sm-tnote{color:#9E340E}
+.sm-tile2 .sm-more{background:#302D28;color:var(--_color---secondary--100,#FAF6F1)}
+.sm-tile2 .sm-more:hover{background:#1D1A16}
+.sm-tile2 .sm-tgo{color:#302D28;border-color:rgba(48,45,40,.35)}
+.sm-tile2 .sm-tgo:hover{border-color:#302D28}
+.sm-tile2 .sm-ivw{color:#302D28;background:rgba(189,63,18,.12);border-color:rgba(189,63,18,.5)}
+.sm-tile2 .sm-ivw b{color:#9E340E}
+</style>
