@@ -212,7 +212,7 @@
   }
 
   // Initialize Stacked Cards Slider
-  smReady(() => {
+  document.addEventListener('DOMContentLoaded', () => {
     initStackedCardsSlider();
   });
 

@@ -4,7 +4,7 @@
  */
 (function () {
   try {
-  smReady(function () {
+  document.addEventListener('DOMContentLoaded', function () {
     var root = document.getElementById('onboarding');
     var vis = document.querySelector('[data-ob="visual"]');
     if (!root || !vis) return;

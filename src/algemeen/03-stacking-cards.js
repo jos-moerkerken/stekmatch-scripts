@@ -157,7 +157,7 @@
   }
 
   // Initialize Stacking Sticky Cards (Bounce)
-  smReady(function () {
+  document.addEventListener('DOMContentLoaded', function () {
     initStackingStickyCardsBounce();
   });
 

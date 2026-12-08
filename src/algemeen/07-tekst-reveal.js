@@ -48,7 +48,7 @@
 
   }
 
-  smReady(() => {
+  document.addEventListener('DOMContentLoaded', () => {
     initMaskTextScrollReveal()
   });
 

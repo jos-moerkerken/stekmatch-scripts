@@ -62,7 +62,7 @@
   }
 
   // Initialize Basic Navigation Bar Setup
-  smReady(() => {
+  document.addEventListener('DOMContentLoaded', () => {
     initBasicNavigationBar();
   });
 

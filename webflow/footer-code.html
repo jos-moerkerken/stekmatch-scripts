@@ -49,10 +49,20 @@
     if (!window[p]) LIBS.push('npm/gsap@3.15.0/dist/' + p + '.min.js');
   });
 
-  // Voert code uit zodra de pagina klaar is, ook als dat moment al voorbij is.
-  window.smReady = function (fn) {
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
-    else fn();
+  // De scripts komen binnen als de pagina al klaar is. Wie dan nog op
+  // DOMContentLoaded wacht (zoals de meeste Osmo-scripts), wordt meteen uitgevoerd
+  // in plaats van nooit. Zo kunnen kant-en-klare scripts ongewijzigd blijven.
+  var voegToe = document.addEventListener;
+  document.addEventListener = function (type, fn, opties) {
+    if (type === 'DOMContentLoaded' && document.readyState !== 'loading' && fn) {
+      var ev = new Event('DOMContentLoaded');
+      setTimeout(function () {
+        if (typeof fn === 'function') fn.call(document, ev);
+        else if (fn.handleEvent) fn.handleEvent(ev);
+      }, 0);
+      return;
+    }
+    return voegToe.call(this, type, fn, opties);
   };
 
   function laad(src) {

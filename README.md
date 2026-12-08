@@ -29,6 +29,7 @@ De volgorde waarin bestanden draaien staat in `webflow/footer-code.html`. Een ni
 ## Regels voor de code
 
 - Ieder bestand staat in een `try { … } catch` binnen een eigen functie. Zo stopt een fout in één bestand de rest niet. Laat die omhulling staan.
-- Gebruik `smReady(function () { … })` in plaats van `document.addEventListener('DOMContentLoaded', …)`. De scripts worden pas geladen als de pagina al (bijna) klaar is, en dan komt `DOMContentLoaded` niet meer.
+- `document.addEventListener('DOMContentLoaded', …)` mag gewoon blijven staan, zoals in kant-en-klare scripts van Osmo. Het laadscript zorgt dat die code ook draait als de pagina al klaar is.
+- Een nieuw kant-en-klaar script toevoegen: zet de JavaScript in een nieuw bestand in `src/`, voeg het toe aan de lijst in `webflow/footer-code.html`, en laat de HTML en CSS gewoon in Webflow staan.
 - GSAP en ScrollTrigger komen van Webflow (Site settings → GSAP). `CustomEase`, `Draggable` en `SplitText` laadt het laadscript bij als Webflow ze niet al aanbiedt.
 - Zet nooit geheime sleutels in deze repo. Hij is openbaar, net als alle JavaScript van een website.

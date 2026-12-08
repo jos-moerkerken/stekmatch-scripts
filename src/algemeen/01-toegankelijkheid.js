@@ -31,7 +31,7 @@
   })();
 
   // ---- Update foot year to current year ----
-  smReady(function() {
+  document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('[data-footer-year]').forEach(el => {
       el.textContent = new Date().getFullYear();
     });

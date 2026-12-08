@@ -165,7 +165,7 @@
   }
 
   // Initialize Bunny HLS Background Video
-  smReady(function() {
+  document.addEventListener('DOMContentLoaded', function() {
     initBunnyPlayerBackground();
   });
 

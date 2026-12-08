@@ -146,7 +146,7 @@
   }
 
   // Initialize Dropping Cards Loading Animation
-  smReady(() => {
+  document.addEventListener('DOMContentLoaded', () => {
     initDroppingCardsLoadingAnimation();
   });
 
