@@ -1,3 +1,4 @@
+window.addEventListener('unhandledrejection',function(e){console.error('[SM-debug] '+(e.reason&&e.reason.stack||e.reason))});
 /*
  * Lettergrootte-detectie en jaartal in de footer
  * Herkomst: code embed (globaal component)
