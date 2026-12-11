@@ -90,6 +90,7 @@
   id: o.id, naam: o.naam, dep: o.departement, nr: nr, plaats: o.plaats, type: (o.type || '').toLowerCase(),
   ha: isNaN(ha) ? null : ha, lat: lat, lng: lng,
   maanden: (o.maanden || '').toLowerCase().split(/[,; ]+/).filter(Boolean),
+  nacht: (o.nachtvissen || 'ja').toLowerCase() !== 'nee', seizoen: (o.seizoen || '').toLowerCase().split(/[,; ]+/).filter(function (m) { return MONTHS.indexOf(m) > -1; }),
   rubberboot: (o.rubberboot || 'onbekend').toLowerCase(), voerboot: (o.voerboot || 'onbekend').toLowerCase(),
   elektromotor: (o.elektromotor || 'onbekend').toLowerCase(), verbrandingsmotor: (o.verbrandingsmotor || 'onbekend').toLowerCase(),
   beschrijving: o.beschrijving, regels: o.regels, status: o.status, bron: o.bron, exact: !!lig, fotos: (o.fotos || '').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); }), actief: (o.actief || 'ja').toLowerCase() !== 'nee',
@@ -193,10 +194,12 @@
   var mn = parseFloat(p['min-ha']); if (!isNaN(mn) && w.ha < mn) return false;
   if (p['max-ha'] && p['max-ha'] !== 'geen') { var mx = parseFloat(p['max-ha']); if (!isNaN(mx) && w.ha > mx) return false; }
   }
-  if (p.nachtvissen === 'eis') {
   var want = (p.maanden || '').split(',').filter(Boolean);
+  if (p.nachtvissen === 'eis') {
+  if (!w.nacht) return false;
   if (want.length && w.maanden.length && !want.some(function (m) { return w.maanden.indexOf(m) > -1; })) return false;
   }
+  if (want.length && w.seizoen.length && !want.some(function (m) { return w.seizoen.indexOf(m) > -1; })) return false;
   var b = p.boot;
   if ((b === 'rubberboot' || b === 'beide') && w.rubberboot === 'nee') return false;
   if ((b === 'voerboot' || b === 'beide') && w.voerboot === 'nee') return false;
@@ -237,7 +240,9 @@
   }
   function yesNo(v) { return v === 'ja' ? 'Toegestaan' : v === 'nee' ? 'Niet toegestaan' : 'Onbekend – check ter plaatse'; }
   function boatText(label, v) { return v === 'ja' ? label + ' toegestaan' : v === 'nee' ? label + ' verboden' : label + ': check ter plaatse'; }
-  function nightText(list) { if (!list.length) return 'Nachtvissen: onbekend'; return list.length === 12 ? 'Nachtvissen toegestaan' : 'Nachtvissen toegestaan (' + monthsText(list) + ')'; }
+  function nightText(w) { if (!w.nacht) return 'Geen nachtvissen, alleen overdag'; var list = w.maanden; if (!list.length) return 'Nachtvissen: onbekend'; return list.length === 12 ? 'Nachtvissen toegestaan' : 'Nachtvissen toegestaan (' + monthsText(list) + ')'; }
+  function nightShort(w) { return w.nacht ? monthsText(w.maanden) : 'niet toegestaan'; }
+  function seasonText(w) { return w.seizoen.length && w.seizoen.length < 12 ? 'Visseizoen: ' + monthsText(w.seizoen) : ''; }
   function btn(variant, href, label, extra) {
   return '<a data-button-016="" data-wf--button-animated--variant="' + variant + '" href="' + esc(href) + '" class="button-016 w-inline-block"' + (extra || '') + '><span class="button-016__inner"><span class="button-016__text">' + esc(label) + '</span>' + (/target/.test(extra || '') ? IC.ext : '') + '</span><span class="button-016__bg"></span></a>';
   }
@@ -250,7 +255,7 @@
   (w.status ? '<p><strong>⚠ ' + esc(w.status) + '</strong></p>' : '') +
   (w.beschrijving ? '<p>' + esc(w.beschrijving) + '</p>' : '') +
   (keyRules(w).length ? '<div><p class="sm-lbl">Belangrijkste regels</p><p>' + keyRules(w).map(esc).join('<br>') + '</p></div>' : '') +
-  '<div><p class="sm-lbl">Nachtvissen</p><p>' + esc(monthsText(w.maanden)) + (w.regels ? ' — ' + esc(w.regels) : '') + '</p></div>' +
+  '<div><p class="sm-lbl">Nachtvissen</p><p>' + (w.nacht ? esc(monthsText(w.maanden)) : 'Niet toegestaan, alleen overdag') + (seasonText(w) ? '<br>' + esc(seasonText(w)) : '') + (w.regels ? ' — ' + esc(w.regels) : '') + '</p></div>' +
   '<div><p class="sm-lbl">Boten en motoren</p><p>Rubberboot: ' + yesNo(w.rubberboot) + '<br>Voerboot: ' + yesNo(w.voerboot) + '<br>Elektromotor: ' + yesNo(w.elektromotor) + '<br>Benzinemotor: ' + yesNo(w.verbrandingsmotor) + '</p></div>' +
   '<div><p class="sm-lbl">Bron</p><p>' + esc(w.bron || '–') + '</p></div>' +
   '<p style="font-size:13px">Regels veranderen jaarlijks. Check altijd het actuele arrêté préfectoral en de borden ter plaatse.</p>' +
@@ -286,7 +291,7 @@
   [IC.water, esc(TYPE_LABEL[w.type] || w.type || 'Water')],
   [IC.car, where],
   [IC.size, (w.type === 'kanaal' || w.type === 'rivier') ? 'Stromend water' + (w.plaats ? ' · parcours bij ' + esc(w.plaats) : '') : w.ha != null ? fmt(w.ha) + ' ha' : 'Oppervlak onbekend'],
-  [IC.moon, esc(nightText(w.maanden))],
+  [IC.moon, esc(nightText(w)) + (seasonText(w) ? ' <span class="dim">· ' + esc(seasonText(w)) + '</span>' : '')],
   [IC.rubber, esc(boatText('Rubberboot', w.rubberboot))],
   [IC.voer, esc(boatText('Voerboot', w.voerboot))]
   ].filter(Boolean).map(function (f) { return '<li>' + f[0] + '<span>' + f[1] + '</span></li>'; }).join('');
@@ -419,7 +424,7 @@
   wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Nog niets bewaard</h2><p>Swipe naar rechts op een water dat je ziet zitten, dan verschijnt het hier.</p><a class="sm-btn" href="' + SWIPE_URL + '">Start met swipen</a>'));
   } else if (view === 'vergelijk') {
   var rv = function (v) { return v === 'ja' ? '✓ Toegestaan' : v === 'nee' ? '✕ Verboden' : '? Onbekend'; };
-  var rows = [['Departement', function (w) { return esc(w.dep) + ' (' + esc(w.nr) + ')'; }], ['Afstand', function (w) { return w.km != null ? '≈ ' + Math.round(w.km) + ' km · ' + driveText(w.km) : 'onbekend'; }], ['Type', function (w) { return esc(TYPE_LABEL[w.type] || w.type); }], ['Oppervlak', function (w) { return w.ha != null ? fmt(w.ha) + ' ha' : '–'; }], ['Nacht', function (w) { return esc(monthsText(w.maanden)); }], ['Rubberboot', function (w) { return rv(w.rubberboot); }], ['Voerboot', function (w) { return rv(w.voerboot); }], ['Elektromotor', function (w) { return rv(w.elektromotor); }], ['Benzinemotor', function (w) { return rv(w.verbrandingsmotor); }], ['Regels', function (w) { var k = keyRules(w); return k.length ? k.map(esc).join('<br>') : '–'; }], ['Let op', function (w) { return esc(w.status || '–'); }]];
+  var rows = [['Departement', function (w) { return esc(w.dep) + ' (' + esc(w.nr) + ')'; }], ['Afstand', function (w) { return w.km != null ? '≈ ' + Math.round(w.km) + ' km · ' + driveText(w.km) : 'onbekend'; }], ['Type', function (w) { return esc(TYPE_LABEL[w.type] || w.type); }], ['Oppervlak', function (w) { return w.ha != null ? fmt(w.ha) + ' ha' : '–'; }], ['Nacht', function (w) { return esc(nightShort(w)); }], ['Seizoen', function (w) { return w.seizoen.length && w.seizoen.length < 12 ? esc(monthsText(w.seizoen)) : 'hele jaar'; }], ['Rubberboot', function (w) { return rv(w.rubberboot); }], ['Voerboot', function (w) { return rv(w.voerboot); }], ['Elektromotor', function (w) { return rv(w.elektromotor); }], ['Benzinemotor', function (w) { return rv(w.verbrandingsmotor); }], ['Regels', function (w) { var k = keyRules(w); return k.length ? k.map(esc).join('<br>') : '–'; }], ['Let op', function (w) { return esc(w.status || '–'); }]];
   var t = '<div class="sm-table-wrap"><table class="sm-table"><thead><tr><th scope="col">Water</th>' + list.map(function (w) { return '<th scope="col" style="color:#FAF6F1;text-transform:none;font-size:14px;letter-spacing:0">' + esc(w.naam) + '</th>'; }).join('') + '</tr></thead><tbody>' +
   rows.map(function (r) { return '<tr><th scope="row">' + r[0] + '</th>' + list.map(function (w) { return '<td>' + r[1](w) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
   wrap.appendChild(el('div', '', t));
@@ -429,7 +434,7 @@
   list.forEach(function (w) {
   grid.appendChild(el('article', 'sm-tile',
   '<h3>' + esc(w.naam) + '</h3>' +
-  '<dl><dt>Waar</dt><dd>' + esc(w.dep) + ' (' + esc(w.nr) + ')</dd><dt>Afstand</dt><dd>' + (w.km != null ? '≈ ' + Math.round(w.km) + ' km' : 'onbekend') + '</dd><dt>Type</dt><dd>' + esc(sizeText(w)) + '</dd><dt>Nacht</dt><dd>' + esc(monthsText(w.maanden)) + '</dd></dl>' +
+  '<dl><dt>Waar</dt><dd>' + esc(w.dep) + ' (' + esc(w.nr) + ')</dd><dt>Afstand</dt><dd>' + (w.km != null ? '≈ ' + Math.round(w.km) + ' km' : 'onbekend') + '</dd><dt>Type</dt><dd>' + esc(sizeText(w)) + '</dd><dt>Nacht</dt><dd>' + esc(nightShort(w)) + '</dd></dl>' +
   (w.status ? '<p class="sm-note" style="color:#F3C9B8">⚠ ' + esc(w.status) + '</p>' : '') +
   '<div class="sm-tile-actions"><button type="button" class="sm-x" data-act="remove" data-id="' + esc(w.id) + '">Verwijderen</button><button type="button" class="sm-more" data-act="more" data-id="' + esc(w.id) + '">Meer info</button></div>'));
   });
@@ -438,7 +443,7 @@
   wrap.appendChild(el('p', 'sm-note', 'Regels veranderen jaarlijks. Check altijd het actuele arrêté préfectoral van het departement en de borden ter plaatse.'));
   root.appendChild(wrap);
   }
-  window.SMX = { state: state, getPhotos: getPhotos, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, TYPE_LABEL: TYPE_LABEL };
+  window.SMX = { state: state, getPhotos: getPhotos, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, nightShort: nightShort, seasonText: seasonText, TYPE_LABEL: TYPE_LABEL };
   function fail(msg) { root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><h2 class="sm-h1" style="font-size:26px">Even geduld</h2><p>' + esc(msg) + '</p></div></div>'; }
   root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><p>Wateren laden…</p></div></div>';
   if (!SHEET_CSV_URL) { fail('De lijst met wateren is nog niet gekoppeld.'); return; }

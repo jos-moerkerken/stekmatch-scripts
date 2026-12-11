@@ -12,7 +12,7 @@
     var q = w.exact ? w.lat.toFixed(6) + ',' + w.lng.toFixed(6) : [w.naam.split(/\s+[–-]\s+/)[0].replace(/\(.*?\)/g, '').trim(), w.plaats, 'France'].filter(Boolean).join(', ');
     return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
   }
-  function night(m) { var x = X(); return !m.length ? '<span class="dim">Nacht onbekend</span>' : m.length === 12 ? 'Nacht: hele jaar' : 'Nacht: ' + x.esc(x.monthsText(m)); }
+  function night(w) { var x = X(), m = w.maanden; if (w.nacht === false) return 'Geen nacht' + (x.seasonText && x.seasonText(w) ? ' · ' + x.esc(x.seasonText(w).replace('Visseizoen: ', '')) : ''); return !m.length ? '<span class="dim">Nacht onbekend</span>' : m.length === 12 ? 'Nacht: hele jaar' : 'Nacht: ' + x.esc(x.monthsText(m)); }
   function size(w) { var x = X(); return (w.type === 'kanaal' || w.type === 'rivier') ? 'Stromend water' : w.ha != null ? x.fmt(w.ha) + ' ha' : '<span class="dim">Opp. onbekend</span>'; }
   function tile(w) {
     var x = X(), e = x.esc, IC = x.IC;
@@ -22,7 +22,7 @@
       ['Type water', IC.water, e(x.TYPE_LABEL[w.type] || w.type || 'Water')],
       ['Afstand', IC.car, w.km != null ? '≈ ' + Math.round(w.km) + ' km' : '<span class="dim">Afstand onbekend</span>'],
       ['Oppervlak', IC.size, size(w)],
-      ['Nachtvissen', IC.moon, night(w.maanden)]
+      ['Nachtvissen', IC.moon, night(w)]
     ].map(function (r) { return '<div><dt>' + r[1] + '<span class="sm-sr">' + r[0] + '</span></dt><dd>' + r[2] + '</dd></div>'; }).join('');
     a.innerHTML =
       '<div class="sm-tph" style="background:' + x.topo(w.id) + '"><div class="sm-timgs"></div>' +
@@ -64,7 +64,7 @@
     var x = X(), e = x.esc;
     var cd = function (s) { return String(s).replace(/]]>/g, ']]&gt;'); };
     var pm = list.map(function (w) {
-      var d = [e(w.dep) + ' (' + e(w.nr) + ') · ' + e(x.TYPE_LABEL[w.type] || w.type || ''), w.ha != null ? x.fmt(w.ha) + ' ha' : '', w.maanden.length ? 'Nachtvissen: ' + e(x.monthsText(w.maanden)) : '', w.exact ? '' : 'Let op: ligging bij benadering (centrum van ' + e(w.plaats || 'de plaats') + ').', w.federatie ? '<a href="' + e(w.federatie) + '">Federatie</a>' : ''].filter(Boolean).join('<br>');
+      var d = [e(w.dep) + ' (' + e(w.nr) + ') · ' + e(x.TYPE_LABEL[w.type] || w.type || ''), w.ha != null ? x.fmt(w.ha) + ' ha' : '', w.nacht === false ? 'Geen nachtvissen (alleen overdag)' : w.maanden.length ? 'Nachtvissen: ' + e(x.monthsText(w.maanden)) : '', w.exact ? '' : 'Let op: ligging bij benadering (centrum van ' + e(w.plaats || 'de plaats') + ').', w.federatie ? '<a href="' + e(w.federatie) + '">Federatie</a>' : ''].filter(Boolean).join('<br>');
       return '<Placemark><name>' + e(w.naam) + '</name><description><![CDATA[' + cd(d) + ']]></description><Point><coordinates>' + w.lng.toFixed(6) + ',' + w.lat.toFixed(6) + ',0</coordinates></Point></Placemark>';
     }).join('');
     var xml = '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>StekMatch – bewaarde stekken</name>' + pm + '</Document></kml>';
