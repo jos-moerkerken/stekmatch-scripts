@@ -520,7 +520,7 @@
   wrap.appendChild(el('p', 'sm-note', 'Regels veranderen jaarlijks. Check altijd het actuele arrêté préfectoral van het departement en de borden ter plaatse.'));
   root.appendChild(wrap);
   }
-  window.SMX = { state: state, getPhotos: getPhotos, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, nightShort: nightShort, seasonText: seasonText, TYPE_LABEL: TYPE_LABEL, renderSaved: renderSaved };
+  window.SMX = { state: state, getPhotos: getPhotos, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, nightShort: nightShort, seasonText: seasonText, TYPE_LABEL: TYPE_LABEL, renderSaved: renderSaved, saveJSON: saveJSON };
   function fail(msg) { root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><h2 class="sm-h1" style="font-size:26px">Even geduld</h2><p>' + esc(msg) + '</p></div></div>'; }
   root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><p>Wateren laden…</p></div></div>';
   if (!SHEET_CSV_URL) { fail('De lijst met wateren is nog niet gekoppeld.'); return; }

@@ -17,7 +17,7 @@
     vis.appendChild(sum);
 
     var L = {
-      nachtvissen: { eis: 'Nachtvissen is een eis', fijn: 'Nachtvissen is fijn', 'maakt-niet-uit': 'Nachtvissen maakt niet uit' },
+      nachtvissen: { eis: 'Nachtvissen is een eis', fijn: 'Nachtvissen is fijn' },
       boot: { geen: 'Zonder boot', rubberboot: 'Met rubberboot', voerboot: 'Met voerboot', beide: 'Met rubber- en voerboot' },
       watertypes: { kanaal: 'kanaal', 'groot-water': 'groot water', rivier: 'rivier', meer: 'meer', 'kleine-plassen': 'kleine plassen' }
     };
@@ -344,6 +344,10 @@
 
     if (form) form.addEventListener('submit', function (e) { e.preventDefault(); e.stopImmediatePropagation(); }, true);
 
+    // 'Maakt niet uit' bij nachtvissen weggehaald (11-12-2026): filtert hetzelfde als 'fijn'.
+    root.querySelectorAll('[data-field="nachtvissen"][data-value="maakt-niet-uit"]').forEach(function (i) {
+      var lab = i.closest('.ob-opt, label') || i; lab.parentNode.removeChild(lab);
+    });
     root.querySelectorAll('input#radio, input#checkbox').forEach(function (i) { i.removeAttribute('id'); });
     root.querySelectorAll('.ob-opt, .ob-chip, .ob-switch').forEach(function (lab) {
       lab.removeAttribute('for');
@@ -486,7 +490,7 @@
         if (!f || prefilled) return;
         prefilled = true;
         ['woonplaats', 'max-km', 'geen-max-km', 'nachtvissen', 'boot']
-          .forEach(function (k) { writeField(k, f[k]); });
+          .forEach(function (k) { writeField(k, k === 'nachtvissen' && f[k] === 'maakt-niet-uit' ? 'fijn' : f[k]); });
         writeGroup('maanden', f['maanden']);
         writeGroup('watertypes', f['watertypes']);
         if (f['min-ha']) haMin.value = toPos(+f['min-ha']);

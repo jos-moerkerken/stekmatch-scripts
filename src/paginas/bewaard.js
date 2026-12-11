@@ -274,6 +274,11 @@
     '.sm-fmclr{background:none;border:none;color:#302D28;text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;padding:0}' +
     '.sm-fmgo{height:44px;padding:0 20px;border-radius:999px;border:none;background:#BD3F12;color:#FAF6F1;font:inherit;font-size:15px;font-weight:700;cursor:pointer}' +
     '.sm-fmgo:hover{background:#9E340E}' +
+    '.sm-fall{background:none;border:none;padding:0;margin-left:10px;color:var(--muted);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}' +
+    '.sm-fall:hover{color:var(--cream)}' +
+    '.sm-fmp.sm-cfp{max-width:420px}.sm-cfp p{margin:0;font-size:15px;line-height:1.5;color:#4A443C}' +
+    '.sm-cff{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:20px}' +
+    '.sm-cfno{height:44px;padding:0 18px;border-radius:999px;border:1px solid rgba(48,45,40,.3);background:transparent;color:#302D28;font:inherit;font-size:15px;font-weight:600;cursor:pointer}' +
     '@media (max-width:560px){.sm-fctl{flex:1 1 100%;min-width:0}.sm-fsort{flex:1 1 0;width:0;min-width:0}.sm-fm{align-items:flex-end;padding:0}.sm-fmp{max-width:none;border-radius:24px 24px 0 0;max-height:92vh}}';
   document.head.appendChild(css);
   function active() { return (F.q ? 1 : 0) + (F.deps.length ? 1 : 0) + (F.nacht !== 'alle' ? 1 : 0) + (F.ha !== 'alle' ? 1 : 0); }
@@ -314,7 +319,8 @@
     var e = window.SMX.esc, n = active();
     var row = document.createElement('div');
     row.className = 'sm-frow';
-    row.innerHTML = '<p>' + (n ? list.length + ' van ' + all.length + ' bewaarde wateren' : all.length + (all.length === 1 ? ' bewaard water' : ' bewaarde wateren')) + '</p>' +
+    row.innerHTML = '<p>' + (n ? list.length + ' van ' + all.length + ' bewaarde wateren' : all.length + (all.length === 1 ? ' bewaard water' : ' bewaarde wateren')) +
+      '<button type="button" class="sm-fall" data-smf="clearall" aria-haspopup="dialog">Alles verwijderen</button></p>' +
       '<div class="sm-fctl"><button type="button" class="sm-fbtn' + (n ? ' is-on' : '') + '" data-smf="open" aria-haspopup="dialog">' + FILT + 'Filters' + (n ? ' <b>' + n + '</b>' : '') + '</button>' +
       '<label class="sm-sr" for="sm-fsort">Sorteren</label><select id="sm-fsort" class="sm-fsort" data-smf="sort" aria-label="Sorteren">' +
       SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (F.sort === o[0] ? ' selected' : '') + '>Sorteren: ' + e(o[1]) + '</option>'; }).join('') + '</select></div>';
@@ -380,11 +386,59 @@
     var b = document.querySelector('.sm-fbtn');
     (b || lastFocus || document.body).focus && (b || lastFocus).focus();
   }
+  // ---- Alles verwijderen (met bevestiging) ----
+  var cf = null, cfLast = null;
+  function openConfirm() {
+    var n = window.SMX ? window.SMX.state.saved.length : 0;
+    if (!n) return;
+    if (!cf) {
+      cf = document.createElement('div');
+      cf.className = 'sm-fm';
+      cf.hidden = true;
+      cf.innerHTML = '<div class="sm-fmp sm-cfp" role="alertdialog" aria-modal="true" aria-labelledby="sm-cft" aria-describedby="sm-cfd">' +
+        '<div class="sm-fmh"><h2 id="sm-cft">Weet je het zeker?</h2><button type="button" class="sm-fmx" data-smf="cfno" aria-label="Sluiten">✕</button></div>' +
+        '<div class="sm-fmb"><p id="sm-cfd"></p></div>' +
+        '<div class="sm-cff"><button type="button" class="sm-cfno" data-smf="cfno">Annuleren</button><button type="button" class="sm-fmgo" data-smf="cfyes">Ja, alles verwijderen</button></div></div>';
+      document.body.appendChild(cf);
+      cf.addEventListener('click', function (ev) { if (ev.target === cf) closeConfirm(); });
+      cf.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') { ev.preventDefault(); closeConfirm(); return; }
+        if (ev.key !== 'Tab') return;
+        var f = [].slice.call(cf.querySelectorAll('button'));
+        if (ev.shiftKey && document.activeElement === f[0]) { ev.preventDefault(); f[f.length - 1].focus(); }
+        else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }
+      });
+    }
+    cf.querySelector('#sm-cfd').textContent = 'Je ' + (n === 1 ? 'bewaarde water wordt' : n + ' bewaarde wateren worden') + ' verwijderd uit je favorieten. Dit kun je niet ongedaan maken.';
+    cfLast = document.activeElement;
+    cf.hidden = false;
+    document.documentElement.style.overflow = 'hidden';
+    setTimeout(function () { cf.querySelector('.sm-cfno').focus(); }, 30);
+  }
+  function closeConfirm() {
+    if (!cf || cf.hidden) return;
+    cf.hidden = true;
+    document.documentElement.style.overflow = '';
+    if (cfLast && document.contains(cfLast) && cfLast.focus) cfLast.focus();
+  }
+  function clearAll() {
+    var X = window.SMX;
+    if (!X) return;
+    X.state.saved = [];
+    if (X.saveJSON) X.saveJSON();
+    closeConfirm();
+    X.renderSaved();
+    var h = document.querySelector('[data-sm-app] h1');
+    if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
+  }
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest && ev.target.closest('button[data-smf]');
     if (!t) return;
     var k = t.getAttribute('data-smf');
     if (k === 'open') openM();
+    else if (k === 'clearall') openConfirm();
+    else if (k === 'cfno') closeConfirm();
+    else if (k === 'cfyes') clearAll();
     else if (k === 'close') close();
     else if (k === 'reset') {
       F.q = ''; F.deps = []; F.nacht = 'alle'; F.ha = 'alle';
