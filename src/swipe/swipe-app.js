@@ -486,14 +486,18 @@
   function renderSaved() {
   root.innerHTML = '';
   var wrap = el('div', 'sm-wrap sm-wide');
-  var list = state.saved.map(function (id) { return state.waters.filter(function (w) { return w.id === id; })[0]; }).filter(Boolean);
+  var all = state.saved.map(function (id) { return state.waters.filter(function (w) { return w.id === id; })[0]; }).filter(Boolean);
+  var list = window.SMFilter ? window.SMFilter.apply(all) : all;
   var view = state.view || 'kaarten';
   var head = el('div', 'sm-head');
   head.innerHTML = '<h1 class="sm-h1">Bewaarde stekken</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-  (list.length ? '<div class="sm-toggle" role="group" aria-label="Weergave"><button type="button" data-act="view" data-view="kaarten" aria-pressed="' + (view === 'kaarten') + '">Kaarten</button><button type="button" data-act="view" data-view="vergelijk" aria-pressed="' + (view === 'vergelijk') + '">Vergelijken</button></div>' : '') +
+  (all.length ? '<div class="sm-toggle" role="group" aria-label="Weergave"><button type="button" data-act="view" data-view="kaarten" aria-pressed="' + (view === 'kaarten') + '">Kaarten</button><button type="button" data-act="view" data-view="vergelijk" aria-pressed="' + (view === 'vergelijk') + '">Vergelijken</button></div>' : '') +
   '<a class="sm-chip" href="' + SWIPE_URL + '">← Verder swipen</a></div>';
   wrap.appendChild(head);
-  if (!list.length) {
+  if (all.length && window.SMFilter) wrap.appendChild(window.SMFilter.bar(all, list));
+  if (all.length && !list.length) {
+  wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Geen wateren met deze filters</h2><p>Pas de filters aan of wis ze om al je bewaarde wateren te zien.</p><button type="button" class="sm-btn" data-smf="reset">Filters wissen</button>'));
+  } else if (!list.length) {
   wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Nog niets bewaard</h2><p>Swipe naar rechts op een water dat je ziet zitten, dan verschijnt het hier.</p><a class="sm-btn" href="' + SWIPE_URL + '">Start met swipen</a>'));
   } else if (view === 'vergelijk') {
   var rv = function (v) { return v === 'ja' ? '✓ Toegestaan' : v === 'nee' ? '✕ Verboden' : '? Onbekend'; };
@@ -516,7 +520,7 @@
   wrap.appendChild(el('p', 'sm-note', 'Regels veranderen jaarlijks. Check altijd het actuele arrêté préfectoral van het departement en de borden ter plaatse.'));
   root.appendChild(wrap);
   }
-  window.SMX = { state: state, getPhotos: getPhotos, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, nightShort: nightShort, seasonText: seasonText, TYPE_LABEL: TYPE_LABEL };
+  window.SMX = { state: state, getPhotos: getPhotos, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, nightShort: nightShort, seasonText: seasonText, TYPE_LABEL: TYPE_LABEL, renderSaved: renderSaved };
   function fail(msg) { root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><h2 class="sm-h1" style="font-size:26px">Even geduld</h2><p>' + esc(msg) + '</p></div></div>'; }
   root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><p>Wateren laden…</p></div></div>';
   if (!SHEET_CSV_URL) { fail('De lijst met wateren is nog niet gekoppeld.'); return; }

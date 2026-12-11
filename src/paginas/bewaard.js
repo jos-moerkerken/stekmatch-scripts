@@ -209,3 +209,139 @@
     console.error('[StekMatch] Pagina /bewaard (3/3)', e);
   }
 })();
+
+/*
+ * Pagina /bewaard (4) – filters en sorteren (11-12-2026)
+ * Wordt aangeroepen vanuit renderSaved() in swipe-app.js via window.SMFilter.
+ */
+(function () {
+  try {
+  var KEY = 'sm-bewaard-filters';
+  var F = { q: '', deps: [], nacht: 'alle', ha: 'alle', sort: 'afstand' };
+  try { var st = JSON.parse(localStorage.getItem(KEY) || 'null'); if (st) for (var k in F) if (st[k] != null) F[k] = st[k]; } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(F)); } catch (e) {} }
+  var open = null;
+  var css = document.createElement('style');
+  css.textContent =
+    '.sm-fbox{margin:4px 0 8px;border:1px solid var(--line);border-radius:20px;background:rgba(250,246,241,.04)}' +
+    '.sm-fbox>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;font-weight:700;font-size:15px}' +
+    '.sm-fbox>summary::-webkit-details-marker{display:none}' +
+    '.sm-fbox>summary small{font-weight:500;color:var(--muted);font-size:13px}' +
+    '.sm-fbox[open]>summary{border-bottom:1px solid var(--line)}' +
+    '.sm-fin{display:flex;flex-wrap:wrap;gap:14px 20px;padding:14px 16px 16px;align-items:flex-end}' +
+    '.sm-fg{display:flex;flex-direction:column;gap:6px;min-width:0}' +
+    '.sm-fg>span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}' +
+    '.sm-fseg{display:flex;flex-wrap:wrap;gap:6px}' +
+    '.sm-fseg button,.sm-fdep>summary{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--cream);font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}' +
+    '.sm-fseg button[aria-pressed=true]{background:var(--cream);color:#302D28;border-color:var(--cream)}' +
+    '.sm-fq,.sm-fsort{height:36px;border-radius:999px;border:1px solid var(--line);background:rgba(250,246,241,.06);color:var(--cream);font:inherit;font-size:14px;padding:0 14px;min-width:0}' +
+    '.sm-fq{width:220px}.sm-fq::placeholder{color:var(--muted)}' +
+    '.sm-fsort option{color:#302D28}' +
+    '.sm-fdep{position:relative}.sm-fdep>summary{list-style:none}.sm-fdep>summary::-webkit-details-marker{display:none}' +
+    '.sm-fdep[open]>summary,.sm-fdep.is-on>summary{background:var(--cream);color:#302D28;border-color:var(--cream)}' +
+    '.sm-fdl{position:absolute;z-index:20;top:42px;left:0;min-width:240px;max-height:320px;overflow:auto;background:#1D1A16;border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 16px 32px rgba(0,0,0,.35)}' +
+    '.sm-fdl label{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-size:14px;cursor:pointer}' +
+    '.sm-fdl label:hover{background:rgba(250,246,241,.06)}.sm-fdl input{accent-color:var(--accent);width:16px;height:16px}' +
+    '.sm-fdl em{font-style:normal;color:var(--muted);margin-left:auto}' +
+    '.sm-fcount{font-size:14px;color:var(--muted);margin-left:auto;display:flex;gap:12px;align-items:center;align-self:center}' +
+    '.sm-freset{background:none;border:none;color:var(--cream);text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;padding:0}' +
+    '@media (max-width:760px){.sm-fq{width:100%}.sm-fg.q{flex:1 1 100%}.sm-fcount{margin-left:0;flex:1 1 100%}.sm-fdl{min-width:220px}}';
+  document.head.appendChild(css);
+  function active() { return (F.q ? 1 : 0) + (F.deps.length ? 1 : 0) + (F.nacht !== 'alle' ? 1 : 0) + (F.ha !== 'alle' ? 1 : 0); }
+  function norm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function apply(all) {
+    var X = window.SMX, saved = X ? X.state.saved : [];
+    var q = norm(F.q).trim();
+    var out = all.filter(function (w) {
+      if (q && norm(w.naam + ' ' + (w.plaats || '')).indexOf(q) < 0) return false;
+      if (F.deps.length && F.deps.indexOf(w.nr) < 0) return false;
+      if (F.nacht === 'nacht' && w.nacht === false) return false;
+      if (F.nacht === 'dag' && w.nacht !== false) return false;
+      if (F.ha !== 'alle') {
+        if (w.ha == null) return false;
+        if (F.ha === 'klein' && w.ha >= 20) return false;
+        if (F.ha === 'middel' && (w.ha < 20 || w.ha >= 250)) return false;
+        if (F.ha === 'groot' && w.ha < 250) return false;
+      }
+      return true;
+    });
+    var by = {
+      afstand: function (a, b) { return (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km); },
+      grootte: function (a, b) { return (b.ha == null ? -1 : b.ha) - (a.ha == null ? -1 : a.ha); },
+      recent: function (a, b) { return saved.indexOf(b.id) - saved.indexOf(a.id); },
+      az: function (a, b) { return String(a.naam).localeCompare(String(b.naam), 'nl', { sensitivity: 'base' }); }
+    };
+    return out.sort(by[F.sort] || by.afstand);
+  }
+  function seg(name, opts) {
+    return '<div class="sm-fseg" role="group">' + opts.map(function (o) { return '<button type="button" data-smf="' + name + '" data-v="' + o[0] + '" aria-pressed="' + (F[name] === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+  }
+  function bar(all, list) {
+    var X = window.SMX, e = X.esc;
+    var deps = {};
+    all.forEach(function (w) { if (!deps[w.nr]) deps[w.nr] = { naam: w.dep, n: 0 }; deps[w.nr].n++; });
+    F.deps = F.deps.filter(function (d) { return deps[d]; });
+    var keys = Object.keys(deps).sort(function (a, b) { return deps[a].naam.localeCompare(deps[b].naam, 'fr'); });
+    var n = active();
+    var depLabel = !F.deps.length ? 'Alle departementen' : F.deps.length === 1 ? e(deps[F.deps[0]].naam) : F.deps.length + ' departementen';
+    var box = document.createElement('details');
+    box.className = 'sm-fbox';
+    if (open === null) open = window.matchMedia('(min-width: 761px)').matches;
+    box.open = open;
+    box.addEventListener('toggle', function () { open = box.open; });
+    box.innerHTML = '<summary><span>Filters en sorteren' + (n ? ' (' + n + ')' : '') + '</span><small>' + list.length + ' van ' + all.length + '</small></summary>' +
+      '<div class="sm-fin">' +
+      '<label class="sm-fg q"><span>Zoeken</span><input class="sm-fq" type="search" placeholder="Naam van het water" value="' + e(F.q) + '" data-smf="q"></label>' +
+      '<div class="sm-fg"><span>Departement</span><details class="sm-fdep' + (F.deps.length ? ' is-on' : '') + '"><summary>' + depLabel + ' ▾</summary><div class="sm-fdl">' +
+      keys.map(function (k) { return '<label><input type="checkbox" data-smf="dep" value="' + e(k) + '"' + (F.deps.indexOf(k) > -1 ? ' checked' : '') + '>' + e(deps[k].naam) + ' (' + e(k) + ')<em>' + deps[k].n + '</em></label>'; }).join('') +
+      '</div></details></div>' +
+      '<div class="sm-fg"><span>Nachtvissen</span>' + seg('nacht', [['alle', 'Alle'], ['nacht', 'Nachtvissen'], ['dag', 'Alleen overdag']]) + '</div>' +
+      '<div class="sm-fg"><span>Grootte</span>' + seg('ha', [['alle', 'Alle'], ['klein', '&lt; 20 ha'], ['middel', '20–250 ha'], ['groot', '&gt; 250 ha']]) + '</div>' +
+      '<label class="sm-fg"><span>Sorteren</span><select class="sm-fsort" data-smf="sort">' +
+      [['afstand', 'Afstand'], ['grootte', 'Grootte'], ['recent', 'Laatst bewaard'], ['az', 'Naam (A–Z)']].map(function (o) { return '<option value="' + o[0] + '"' + (F.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+      '</select></label>' +
+      '<div class="sm-fcount">' + list.length + ' van ' + all.length + ' wateren' + (n ? ' <button type="button" class="sm-freset" data-smf="reset">Filters wissen</button>' : '') + '</div>' +
+      '</div>';
+    return box;
+  }
+  var depOpen = false;
+  function rerender(focusQ, caret) {
+    save();
+    if (!window.SMX || !window.SMX.renderSaved) return;
+    window.SMX.renderSaved();
+    if (depOpen) { var d = document.querySelector('.sm-fdep'); if (d) d.open = true; }
+    if (focusQ) { var i = document.querySelector('.sm-fq'); if (i) { i.focus(); try { i.setSelectionRange(caret, caret); } catch (e) {} } }
+  }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest && ev.target.closest('button[data-smf]');
+    if (t) {
+      var k = t.getAttribute('data-smf');
+      if (k === 'reset') { F.q = ''; F.deps = []; F.nacht = 'alle'; F.ha = 'alle'; depOpen = false; }
+      else F[k] = t.getAttribute('data-v');
+      rerender();
+      return;
+    }
+    var d = document.querySelector('.sm-fdep[open]');
+    if (d && !d.contains(ev.target)) { d.open = false; depOpen = false; }
+  });
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t.getAttribute) return;
+    var k = t.getAttribute('data-smf');
+    if (k === 'dep') {
+      F.deps = [].slice.call(document.querySelectorAll('input[data-smf="dep"]:checked')).map(function (x) { return x.value; });
+      depOpen = true; rerender();
+    } else if (k === 'sort') { F.sort = t.value; rerender(); }
+  });
+  var qt;
+  document.addEventListener('input', function (ev) {
+    var t = ev.target;
+    if (!t.getAttribute || t.getAttribute('data-smf') !== 'q') return;
+    clearTimeout(qt);
+    qt = setTimeout(function () { F.q = t.value; rerender(true, t.selectionStart); }, 200);
+  });
+  window.SMFilter = { apply: apply, bar: bar };
+  } catch (e) {
+    console.error('[StekMatch] Pagina /bewaard (4) filters', e);
+  }
+})();
