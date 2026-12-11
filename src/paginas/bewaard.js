@@ -225,6 +225,9 @@
   var FILT = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2.5 4.2h15v1.7h-15zm3 5h9v1.7h-9zm3 5h3v1.7h-3z"/></svg>';
   var css = document.createElement('style');
   css.textContent =
+    /* tegelkleur Primary/300 (11-12-2026); .sm-app voor voorrang op de CSS in Page settings */
+    '.sm-app .sm-tile.sm-tile2{background:var(--_color---primary--300,#CFCAC2)}' +
+    '.sm-app .sm-tile.sm-tile2:hover{border-color:var(--_color---primary--500,#8B857C)}' +
     /* compacte tegels */
     '.sm-grid.sm-grid2{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}' +
     '.sm-tile2 .sm-tph{aspect-ratio:16/9}' +
