@@ -271,7 +271,7 @@
     '.sm-fmclr{background:none;border:none;color:#302D28;text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;padding:0}' +
     '.sm-fmgo{height:44px;padding:0 20px;border-radius:999px;border:none;background:#BD3F12;color:#FAF6F1;font:inherit;font-size:15px;font-weight:700;cursor:pointer}' +
     '.sm-fmgo:hover{background:#9E340E}' +
-    '@media (max-width:560px){.sm-fctl{flex:1 1 100%}.sm-fsort{flex:1;min-width:0;max-width:100%}.sm-fm{align-items:flex-end;padding:0}.sm-fmp{max-width:none;border-radius:24px 24px 0 0;max-height:92vh}}';
+    '@media (max-width:560px){.sm-fctl{flex:1 1 100%;min-width:0}.sm-fsort{flex:1 1 0;width:0;min-width:0}.sm-fm{align-items:flex-end;padding:0}.sm-fmp{max-width:none;border-radius:24px 24px 0 0;max-height:92vh}}';
   document.head.appendChild(css);
   function active() { return (F.q ? 1 : 0) + (F.deps.length ? 1 : 0) + (F.nacht !== 'alle' ? 1 : 0) + (F.ha !== 'alle' ? 1 : 0); }
   function norm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
