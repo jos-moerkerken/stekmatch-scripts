@@ -45,7 +45,7 @@
       if (!img.src) img.src = p.src;
       [].forEach.call(box.children, function (m, k) { m.classList.toggle('on', k === cur); });
       [].forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === cur); });
-      cr.hidden = !(p.author || p.aerial); cr.textContent = p.aerial ? '© IGN – luchtfoto' : (p.author ? '© ' + p.author : ''); cr.href = p.link || '#';
+      cr.hidden = !(p.author || p.aerial || p.sfeer); cr.textContent = p.aerial ? '© IGN – luchtfoto' : p.sfeer ? 'Illustratie · nog geen foto' : (p.author ? '© ' + p.author : ''); if (p.sfeer) cr.removeAttribute('href'); else cr.href = p.link || '#';
     }
     a.querySelector('.prev').addEventListener('click', function () { show(cur - 1); });
     a.querySelector('.next').addEventListener('click', function () { show(cur + 1); });
