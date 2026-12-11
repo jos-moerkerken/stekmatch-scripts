@@ -31,7 +31,6 @@
       '<button type="button" class="sm-tnav prev" aria-label="Vorige foto" hidden>' + IC.chevL + '</button><button type="button" class="sm-tnav next" aria-label="Volgende foto" hidden>' + IC.chevR + '</button>' +
       '<div class="sm-tdots"></div><a class="sm-tcredit" target="_blank" rel="noopener" hidden></a></div>' +
       '<div class="sm-tbody"><h3>' + e(w.naam) + '</h3><dl class="sm-tf">' + f + '</dl>' +
-      (w.status ? '<p class="sm-tnote" title="' + e(w.status) + '">⚠ ' + e(w.status) + '</p>' : '') +
       '<div class="sm-tile-actions" style="margin-top:auto"><button type="button" class="sm-more" data-act="more" data-id="' + e(w.id) + '">Meer info</button>' +
       '<a class="sm-tgo" href="' + gmUrl(w) + '" target="_blank" rel="noopener" title="' + (w.exact ? 'Open de ligging in Google Maps en tik op Opslaan' : 'Ligging niet exact bekend: Google Maps zoekt op naam en plaats') + '">' + PIN + 'Google Maps</a></div></div>';
     return a;
@@ -77,12 +76,11 @@
     out.style.cssText = 'display:flex;flex-direction:column;gap:16px';
     var bar = document.createElement('div');
     bar.className = 'sm-mapsbar';
-    bar.innerHTML = '<p>' + list.length + (list.length === 1 ? ' bewaard water' : ' bewaarde wateren') + '</p>' +
-      '<button type="button" class="sm-mapsbtn">' + DL + 'Alles naar Google Maps (KML)</button>' +
-      '<details class="sm-mapshelp"><summary>Hoe zet ik mijn stekken in Google Maps?</summary><ol>' +
+    bar.innerHTML = '<details class="sm-mapshelp"><summary>Je stekken in Google Maps zetten</summary><ol>' +
       '<li><b>Eén water:</b> klik op een kaart op <b>Google Maps</b> en tik daar op <b>Opslaan</b> om het aan een eigen lijst toe te voegen (bijv. "StekMatch").</li>' +
-      '<li><b>Alles tegelijk:</b> klik op <b>Alles naar Google Maps (KML)</b>, ga naar <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Google My Maps</a>, kies <b>Nieuwe kaart maken</b> → <b>Importeren</b> en selecteer het bestand. De kaart staat daarna ook in de Google Maps-app bij je opgeslagen kaarten.</li>' +
-      '<li>Wateren zonder exacte ligging krijgen de pin in het centrum van de plaats; dat staat er dan bij.</li></ol></details>';
+      '<li><b>Alles tegelijk:</b> download het bestand hieronder, ga naar <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Google My Maps</a>, kies <b>Nieuwe kaart maken</b> → <b>Importeren</b> en selecteer het bestand. De kaart staat daarna ook in de Google Maps-app bij je opgeslagen kaarten.</li>' +
+      '<li>Wateren zonder exacte ligging krijgen de pin in het centrum van de plaats; dat staat er dan bij.</li></ol>' +
+      '<button type="button" class="sm-mapsbtn">' + DL + 'Download ' + list.length + (list.length === 1 ? ' water' : ' wateren') + ' (KML)</button></details>';
     bar.querySelector('.sm-mapsbtn').addEventListener('click', function () { kml(list); });
     var grid = document.createElement('div');
     grid.className = 'sm-grid sm-grid2';
@@ -210,8 +208,9 @@
   }
 })();
 
+
 /*
- * Pagina /bewaard (4) – filters en sorteren (11-12-2026)
+ * Pagina /bewaard (4) – filters (modal), sorteren en compacte tegels (11-12-2026)
  * Wordt aangeroepen vanuit renderSaved() in swipe-app.js via window.SMFilter.
  */
 (function () {
@@ -220,39 +219,63 @@
   var F = { q: '', deps: [], nacht: 'alle', ha: 'alle', sort: 'afstand' };
   try { var st = JSON.parse(localStorage.getItem(KEY) || 'null'); if (st) for (var k in F) if (st[k] != null) F[k] = st[k]; } catch (e) {}
   function save() { try { localStorage.setItem(KEY, JSON.stringify(F)); } catch (e) {} }
-  var open = null;
+  var ALL = [], modal = null, lastFocus = null;
+  var SORTS = [['afstand', 'Afstand'], ['grootte', 'Grootte'], ['recent', 'Laatst bewaard'], ['az', 'Naam (A–Z)']];
+  var SIZES = [['alle', 'Alle groottes'], ['klein', 'Kleiner dan 20 ha'], ['middel', '20 tot 250 ha'], ['groot', 'Groter dan 250 ha']];
+  var FILT = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2.5 4.2h15v1.7h-15zm3 5h9v1.7h-9zm3 5h3v1.7h-3z"/></svg>';
   var css = document.createElement('style');
   css.textContent =
-    '.sm-fbox{margin:4px 0 8px;border:1px solid var(--line);border-radius:20px;background:rgba(250,246,241,.04)}' +
-    '.sm-fbox>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;font-weight:700;font-size:15px}' +
-    '.sm-fbox>summary::-webkit-details-marker{display:none}' +
-    '.sm-fbox>summary small{font-weight:500;color:var(--muted);font-size:13px}' +
-    '.sm-fbox[open]>summary{border-bottom:1px solid var(--line)}' +
-    '.sm-fin{display:flex;flex-wrap:wrap;gap:14px 20px;padding:14px 16px 16px;align-items:flex-end}' +
-    '.sm-fg{display:flex;flex-direction:column;gap:6px;min-width:0}' +
-    '.sm-fg>span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}' +
-    '.sm-fseg{display:flex;flex-wrap:wrap;gap:6px}' +
-    '.sm-fseg button,.sm-fdep>summary{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--cream);font:inherit;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}' +
-    '.sm-fseg button[aria-pressed=true]{background:var(--cream);color:#302D28;border-color:var(--cream)}' +
-    '.sm-fq,.sm-fsort{height:36px;border-radius:999px;border:1px solid var(--line);background:rgba(250,246,241,.06);color:var(--cream);font:inherit;font-size:14px;padding:0 14px;min-width:0}' +
-    '.sm-fq{width:220px}.sm-fq::placeholder{color:var(--muted)}' +
-    '.sm-fsort option{color:#302D28}' +
-    '.sm-fdep{position:relative}.sm-fdep>summary{list-style:none}.sm-fdep>summary::-webkit-details-marker{display:none}' +
-    '.sm-fdep[open]>summary,.sm-fdep.is-on>summary{background:var(--cream);color:#302D28;border-color:var(--cream)}' +
-    '.sm-fdl{position:absolute;z-index:20;top:42px;left:0;min-width:240px;max-height:320px;overflow:auto;background:#1D1A16;border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 16px 32px rgba(0,0,0,.35)}' +
-    '.sm-fdl label{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-size:14px;cursor:pointer}' +
-    '.sm-fdl label:hover{background:rgba(250,246,241,.06)}.sm-fdl input{accent-color:var(--accent);width:16px;height:16px}' +
-    '.sm-fdl em{font-style:normal;color:var(--muted);margin-left:auto}' +
-    '.sm-fcount{font-size:14px;color:var(--muted);margin-left:auto;display:flex;gap:12px;align-items:center;align-self:center}' +
-    '.sm-freset{background:none;border:none;color:var(--cream);text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;padding:0}' +
-    '@media (max-width:760px){.sm-fq{width:100%}.sm-fg.q{flex:1 1 100%}.sm-fcount{margin-left:0;flex:1 1 100%}.sm-fdl{min-width:220px}}';
+    /* compacte tegels */
+    '.sm-grid.sm-grid2{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}' +
+    '.sm-tile2 .sm-tph{aspect-ratio:16/9}' +
+    '.sm-tile2 .sm-tbody{padding:14px;gap:10px}' +
+    '.sm-tile2 .sm-tbody h3{font-size:18px}' +
+    '.sm-tile2 .sm-tf{gap:7px 12px}.sm-tile2 .sm-tf dd{font-size:13px}.sm-tile2 .sm-tf dt svg{width:18px;height:18px}.sm-tile2 .sm-tf dt{flex-basis:18px}' +
+    '.sm-tile2 .sm-tile-actions>*{height:38px;font-size:13px}' +
+    '.sm-tile2 .sm-ivw,.sm-tile2 .sm-tnote{display:none}' +
+    /* balk */
+    '.sm-frow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:-4px 0 2px}' +
+    '.sm-frow p{margin:0;font-size:14px;color:var(--muted)}' +
+    '.sm-fctl{display:flex;gap:8px;align-items:center}' +
+    '.sm-fbtn,.sm-fsort{height:40px;border-radius:999px;border:1px solid var(--line);background:rgba(250,246,241,.06);color:var(--cream);font:inherit;font-size:14px;font-weight:600;padding:0 16px;cursor:pointer}' +
+    '.sm-fbtn{display:inline-flex;align-items:center;gap:8px}.sm-fbtn svg{width:18px;height:18px}' +
+    '.sm-fbtn.is-on{background:var(--cream);color:#302D28;border-color:var(--cream)}' +
+    '.sm-fbtn b{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:999px;background:var(--accent);color:#FAF6F1;font-size:12px;padding:0 5px}' +
+    '.sm-fsort{appearance:auto;padding-right:10px}.sm-fsort option{color:#302D28}' +
+    '.sm-mapshelp .sm-mapsbtn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:rgba(250,246,241,.06);color:var(--cream);font:inherit;font-size:14px;font-weight:600;cursor:pointer;margin:4px 0 8px}' +
+    '.sm-mapshelp .sm-mapsbtn svg{width:18px;height:18px}' +
+    /* modal */
+    '.sm-fm{position:fixed;inset:0;z-index:2147480000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,13,11,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);font-family:inherit}' +
+    '.sm-fm[hidden]{display:none}' +
+    '.sm-fmp{width:100%;max-width:460px;max-height:88vh;overflow:auto;background:#FAF6F1;color:#302D28;border-radius:24px;box-shadow:0 24px 60px rgba(0,0,0,.4);display:flex;flex-direction:column}' +
+    '.sm-fmh{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 6px}' +
+    '.sm-fmh h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em;color:#302D28}' +
+    '.sm-fmx{width:36px;height:36px;border-radius:50%;border:1px solid rgba(48,45,40,.25);background:transparent;font-size:18px;line-height:1;cursor:pointer;color:#302D28}' +
+    '.sm-fmb{padding:8px 20px 4px;display:flex;flex-direction:column;gap:16px}' +
+    '.sm-fmf{display:flex;flex-direction:column;gap:6px}' +
+    '.sm-fmf>span,.sm-fmf>label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#64594B}' +
+    '.sm-fmi,.sm-fms,.sm-fdd>summary{height:44px;border-radius:12px;border:1px solid rgba(48,45,40,.25);background:#fff;color:#302D28;font:inherit;font-size:15px;padding:0 12px;width:100%;box-sizing:border-box}' +
+    '.sm-fdd{position:relative}.sm-fdd>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer}' +
+    '.sm-fdd>summary::-webkit-details-marker{display:none}.sm-fdd>summary span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}' +
+    '.sm-fdl{margin-top:6px;max-height:220px;overflow:auto;border:1px solid rgba(48,45,40,.2);border-radius:12px;background:#fff;padding:6px}' +
+    '.sm-fdl label{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;font-size:14px;cursor:pointer}' +
+    '.sm-fdl label:hover{background:#F1EBE3}.sm-fdl input{accent-color:#BD3F12;width:16px;height:16px}.sm-fdl em{font-style:normal;color:#64594B;margin-left:auto}' +
+    '.sm-fchips{display:flex;flex-wrap:wrap;gap:6px}' +
+    '.sm-fchips button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;border:none;background:#302D28;color:#FAF6F1;font:inherit;font-size:13px;font-weight:600;cursor:pointer}' +
+    '.sm-fseg{display:flex;gap:6px;flex-wrap:wrap}' +
+    '.sm-fseg button{flex:1;height:40px;padding:0 12px;border-radius:999px;border:1px solid rgba(48,45,40,.25);background:transparent;color:#302D28;font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}' +
+    '.sm-fseg button[aria-pressed=true]{background:#302D28;color:#FAF6F1;border-color:#302D28}' +
+    '.sm-fmfoot{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px 18px;background:#FAF6F1;border-top:1px solid rgba(48,45,40,.12);margin-top:12px}' +
+    '.sm-fmclr{background:none;border:none;color:#302D28;text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;padding:0}' +
+    '.sm-fmgo{height:44px;padding:0 20px;border-radius:999px;border:none;background:#BD3F12;color:#FAF6F1;font:inherit;font-size:15px;font-weight:700;cursor:pointer}' +
+    '.sm-fmgo:hover{background:#9E340E}' +
+    '@media (max-width:560px){.sm-fm{align-items:flex-end;padding:0}.sm-fmp{max-width:none;border-radius:24px 24px 0 0;max-height:92vh}}';
   document.head.appendChild(css);
   function active() { return (F.q ? 1 : 0) + (F.deps.length ? 1 : 0) + (F.nacht !== 'alle' ? 1 : 0) + (F.ha !== 'alle' ? 1 : 0); }
   function norm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
-  function apply(all) {
-    var X = window.SMX, saved = X ? X.state.saved : [];
+  function filter(all) {
     var q = norm(F.q).trim();
-    var out = all.filter(function (w) {
+    return all.filter(function (w) {
       if (q && norm(w.naam + ' ' + (w.plaats || '')).indexOf(q) < 0) return false;
       if (F.deps.length && F.deps.indexOf(w.nr) < 0) return false;
       if (F.nacht === 'nacht' && w.nacht === false) return false;
@@ -265,80 +288,118 @@
       }
       return true;
     });
+  }
+  function apply(all) {
+    ALL = all;
+    var saved = window.SMX ? window.SMX.state.saved : [];
     var by = {
       afstand: function (a, b) { return (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km); },
       grootte: function (a, b) { return (b.ha == null ? -1 : b.ha) - (a.ha == null ? -1 : a.ha); },
       recent: function (a, b) { return saved.indexOf(b.id) - saved.indexOf(a.id); },
       az: function (a, b) { return String(a.naam).localeCompare(String(b.naam), 'nl', { sensitivity: 'base' }); }
     };
-    return out.sort(by[F.sort] || by.afstand);
+    return filter(all).sort(by[F.sort] || by.afstand);
   }
-  function seg(name, opts) {
-    return '<div class="sm-fseg" role="group">' + opts.map(function (o) { return '<button type="button" data-smf="' + name + '" data-v="' + o[0] + '" aria-pressed="' + (F[name] === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+  function deps() {
+    var d = {};
+    ALL.forEach(function (w) { if (!d[w.nr]) d[w.nr] = { naam: w.dep, n: 0 }; d[w.nr].n++; });
+    return d;
   }
   function bar(all, list) {
-    var X = window.SMX, e = X.esc;
-    var deps = {};
-    all.forEach(function (w) { if (!deps[w.nr]) deps[w.nr] = { naam: w.dep, n: 0 }; deps[w.nr].n++; });
-    F.deps = F.deps.filter(function (d) { return deps[d]; });
-    var keys = Object.keys(deps).sort(function (a, b) { return deps[a].naam.localeCompare(deps[b].naam, 'fr'); });
-    var n = active();
-    var depLabel = !F.deps.length ? 'Alle departementen' : F.deps.length === 1 ? e(deps[F.deps[0]].naam) : F.deps.length + ' departementen';
-    var box = document.createElement('details');
-    box.className = 'sm-fbox';
-    if (open === null) open = window.matchMedia('(min-width: 761px)').matches;
-    box.open = open;
-    box.addEventListener('toggle', function () { open = box.open; });
-    box.innerHTML = '<summary><span>Filters en sorteren' + (n ? ' (' + n + ')' : '') + '</span><small>' + list.length + ' van ' + all.length + '</small></summary>' +
-      '<div class="sm-fin">' +
-      '<label class="sm-fg q"><span>Zoeken</span><input class="sm-fq" type="search" placeholder="Naam van het water" value="' + e(F.q) + '" data-smf="q"></label>' +
-      '<div class="sm-fg"><span>Departement</span><details class="sm-fdep' + (F.deps.length ? ' is-on' : '') + '"><summary>' + depLabel + ' ▾</summary><div class="sm-fdl">' +
-      keys.map(function (k) { return '<label><input type="checkbox" data-smf="dep" value="' + e(k) + '"' + (F.deps.indexOf(k) > -1 ? ' checked' : '') + '>' + e(deps[k].naam) + ' (' + e(k) + ')<em>' + deps[k].n + '</em></label>'; }).join('') +
-      '</div></details></div>' +
-      '<div class="sm-fg"><span>Nachtvissen</span>' + seg('nacht', [['alle', 'Alle'], ['nacht', 'Nachtvissen'], ['dag', 'Alleen overdag']]) + '</div>' +
-      '<div class="sm-fg"><span>Grootte</span>' + seg('ha', [['alle', 'Alle'], ['klein', '&lt; 20 ha'], ['middel', '20–250 ha'], ['groot', '&gt; 250 ha']]) + '</div>' +
-      '<label class="sm-fg"><span>Sorteren</span><select class="sm-fsort" data-smf="sort">' +
-      [['afstand', 'Afstand'], ['grootte', 'Grootte'], ['recent', 'Laatst bewaard'], ['az', 'Naam (A–Z)']].map(function (o) { return '<option value="' + o[0] + '"' + (F.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
-      '</select></label>' +
-      '<div class="sm-fcount">' + list.length + ' van ' + all.length + ' wateren' + (n ? ' <button type="button" class="sm-freset" data-smf="reset">Filters wissen</button>' : '') + '</div>' +
-      '</div>';
-    return box;
+    var e = window.SMX.esc, n = active();
+    var row = document.createElement('div');
+    row.className = 'sm-frow';
+    row.innerHTML = '<p>' + (n ? list.length + ' van ' + all.length + ' bewaarde wateren' : all.length + (all.length === 1 ? ' bewaard water' : ' bewaarde wateren')) + '</p>' +
+      '<div class="sm-fctl"><button type="button" class="sm-fbtn' + (n ? ' is-on' : '') + '" data-smf="open" aria-haspopup="dialog">' + FILT + 'Filters' + (n ? ' <b>' + n + '</b>' : '') + '</button>' +
+      '<label class="sm-sr" for="sm-fsort">Sorteren</label><select id="sm-fsort" class="sm-fsort" data-smf="sort" aria-label="Sorteren">' +
+      SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (F.sort === o[0] ? ' selected' : '') + '>Sorteren: ' + e(o[1]) + '</option>'; }).join('') + '</select></div>';
+    return row;
   }
-  var depOpen = false;
-  function rerender(focusQ, caret) {
-    save();
-    if (!window.SMX || !window.SMX.renderSaved) return;
-    window.SMX.renderSaved();
-    if (depOpen) { var d = document.querySelector('.sm-fdep'); if (d) d.open = true; }
-    if (focusQ) { var i = document.querySelector('.sm-fq'); if (i) { i.focus(); try { i.setSelectionRange(caret, caret); } catch (e) {} } }
+  function rerender() { save(); if (window.SMX && window.SMX.renderSaved) window.SMX.renderSaved(); if (modal && !modal.hidden) fillCount(); }
+  function depSummary(d) {
+    if (!F.deps.length) return 'Alle departementen';
+    return F.deps.map(function (k) { return d[k] ? d[k].naam : k; }).join(', ');
+  }
+  function fillDeps() {
+    var e = window.SMX.esc, d = deps();
+    F.deps = F.deps.filter(function (k) { return d[k]; });
+    modal.querySelector('.sm-fdd>summary span').textContent = depSummary(d);
+    modal.querySelector('.sm-fchips').innerHTML = F.deps.map(function (k) { return '<button type="button" data-smf="undep" data-v="' + e(k) + '" aria-label="' + e(d[k].naam) + ' weghalen">' + e(d[k].naam) + ' (' + e(k) + ') ✕</button>'; }).join('');
+    var keys = Object.keys(d).sort(function (a, b) { return d[a].naam.localeCompare(d[b].naam, 'fr'); });
+    modal.querySelector('.sm-fdl').innerHTML = keys.map(function (k) { return '<label><input type="checkbox" data-smf="dep" value="' + e(k) + '"' + (F.deps.indexOf(k) > -1 ? ' checked' : '') + '>' + e(d[k].naam) + ' (' + e(k) + ')<em>' + d[k].n + '</em></label>'; }).join('');
+  }
+  function fillCount() {
+    var n = filter(ALL).length;
+    modal.querySelector('.sm-fmgo').textContent = 'Toon ' + n + (n === 1 ? ' water' : ' wateren');
+    modal.querySelector('.sm-fmclr').hidden = !active();
+  }
+  function fillSeg() { [].forEach.call(modal.querySelectorAll('.sm-fseg button'), function (b) { b.setAttribute('aria-pressed', String(F.nacht === b.getAttribute('data-v'))); }); }
+  function build() {
+    modal = document.createElement('div');
+    modal.className = 'sm-fm';
+    modal.hidden = true;
+    modal.innerHTML = '<div class="sm-fmp" role="dialog" aria-modal="true" aria-labelledby="sm-fmt">' +
+      '<div class="sm-fmh"><h2 id="sm-fmt">Filters</h2><button type="button" class="sm-fmx" data-smf="close" aria-label="Sluiten">✕</button></div>' +
+      '<div class="sm-fmb">' +
+      '<div class="sm-fmf"><label for="sm-fq">Zoeken</label><input id="sm-fq" class="sm-fmi" type="search" placeholder="Naam van het water of plaats" data-smf="q" autocomplete="off"></div>' +
+      '<div class="sm-fmf"><span>Departement</span><details class="sm-fdd"><summary><span></span> ▾</summary><div class="sm-fdl"></div></details><div class="sm-fchips"></div></div>' +
+      '<div class="sm-fmf"><span>Nachtvissen</span><div class="sm-fseg" role="group" aria-label="Nachtvissen"><button type="button" data-smf="nacht" data-v="alle">Alle</button><button type="button" data-smf="nacht" data-v="nacht">Nachtvissen</button><button type="button" data-smf="nacht" data-v="dag">Alleen overdag</button></div></div>' +
+      '<div class="sm-fmf"><label for="sm-fha">Grootte</label><select id="sm-fha" class="sm-fms" data-smf="ha">' + SIZES.map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
+      '</div><div class="sm-fmfoot"><button type="button" class="sm-fmclr" data-smf="reset">Filters wissen</button><button type="button" class="sm-fmgo" data-smf="close"></button></div></div>';
+    document.body.appendChild(modal);
+    modal.addEventListener('click', function (ev) { if (ev.target === modal) close(); });
+    modal.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
+      if (ev.key !== 'Tab') return;
+      var f = [].filter.call(modal.querySelectorAll('button,input,select,summary'), function (x) { return x.offsetParent !== null && !x.hidden; });
+      if (!f.length) return;
+      if (ev.shiftKey && document.activeElement === f[0]) { ev.preventDefault(); f[f.length - 1].focus(); }
+      else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }
+    });
+  }
+  function openM() {
+    if (!modal) build();
+    lastFocus = document.activeElement;
+    modal.querySelector('#sm-fq').value = F.q;
+    modal.querySelector('#sm-fha').value = F.ha;
+    modal.querySelector('.sm-fdd').open = false;
+    fillDeps(); fillSeg(); fillCount();
+    modal.hidden = false;
+    document.documentElement.style.overflow = 'hidden';
+    setTimeout(function () { modal.querySelector('#sm-fq').focus(); }, 30);
+  }
+  function close() {
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    document.documentElement.style.overflow = '';
+    var b = document.querySelector('.sm-fbtn');
+    (b || lastFocus || document.body).focus && (b || lastFocus).focus();
   }
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest && ev.target.closest('button[data-smf]');
-    if (t) {
-      var k = t.getAttribute('data-smf');
-      if (k === 'reset') { F.q = ''; F.deps = []; F.nacht = 'alle'; F.ha = 'alle'; depOpen = false; }
-      else F[k] = t.getAttribute('data-v');
+    if (!t) return;
+    var k = t.getAttribute('data-smf');
+    if (k === 'open') openM();
+    else if (k === 'close') close();
+    else if (k === 'reset') {
+      F.q = ''; F.deps = []; F.nacht = 'alle'; F.ha = 'alle';
+      if (modal) { modal.querySelector('#sm-fq').value = ''; modal.querySelector('#sm-fha').value = 'alle'; fillDeps(); fillSeg(); }
       rerender();
-      return;
-    }
-    var d = document.querySelector('.sm-fdep[open]');
-    if (d && !d.contains(ev.target)) { d.open = false; depOpen = false; }
+    } else if (k === 'nacht') { F.nacht = t.getAttribute('data-v'); fillSeg(); rerender(); }
+    else if (k === 'undep') { var v = t.getAttribute('data-v'); F.deps = F.deps.filter(function (x) { return x !== v; }); fillDeps(); rerender(); }
   });
   document.addEventListener('change', function (ev) {
-    var t = ev.target;
-    if (!t.getAttribute) return;
-    var k = t.getAttribute('data-smf');
-    if (k === 'dep') {
-      F.deps = [].slice.call(document.querySelectorAll('input[data-smf="dep"]:checked')).map(function (x) { return x.value; });
-      depOpen = true; rerender();
-    } else if (k === 'sort') { F.sort = t.value; rerender(); }
+    var t = ev.target, k = t.getAttribute && t.getAttribute('data-smf');
+    if (k === 'dep') { F.deps = [].slice.call(modal.querySelectorAll('input[data-smf="dep"]:checked')).map(function (x) { return x.value; }); var d = deps(); modal.querySelector('.sm-fdd>summary span').textContent = depSummary(d); var e = window.SMX.esc; modal.querySelector('.sm-fchips').innerHTML = F.deps.map(function (x) { return '<button type="button" data-smf="undep" data-v="' + e(x) + '" aria-label="' + e(d[x].naam) + ' weghalen">' + e(d[x].naam) + ' (' + e(x) + ') ✕</button>'; }).join(''); rerender(); }
+    else if (k === 'ha') { F.ha = t.value; rerender(); }
+    else if (k === 'sort') { F.sort = t.value; rerender(); var s = document.querySelector('.sm-fsort'); if (s) s.focus(); }
   });
   var qt;
   document.addEventListener('input', function (ev) {
     var t = ev.target;
     if (!t.getAttribute || t.getAttribute('data-smf') !== 'q') return;
     clearTimeout(qt);
-    qt = setTimeout(function () { F.q = t.value; rerender(true, t.selectionStart); }, 200);
+    qt = setTimeout(function () { F.q = t.value; rerender(); }, 200);
   });
   window.SMFilter = { apply: apply, bar: bar };
   } catch (e) {
