@@ -465,3 +465,251 @@
     console.error('[StekMatch] Pagina /bewaard (4) filters', e);
   }
 })();
+
+/*
+ * Pagina /bewaard (5) – extra info in "Meer info": weer, rivierstand, route en wateren in de buurt (24-12-2026)
+ * Weer: MET Norway (CC BY 4.0, ook commercieel gebruik). Alleen "simple" requests, max. 4 decimalen,
+ * en niet opnieuw ophalen vóór de Expires-tijd. Bij veel verkeer is een eigen caching proxy nodig.
+ * Rivierstand: Hub'Eau (open data van de Franse overheid), alleen voor type rivier.
+ */
+(function () {
+  try {
+  if (!document.querySelector('[data-sm-app="bewaard"]')) return;
+  var MET = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
+  var HUB = 'https://hubeau.eaufrance.fr/api/v2/hydrometrie/';
+  var TZ = 'Europe/Paris';
+
+  var css = document.createElement('style');
+  css.textContent =
+    '.sm-xtra{display:flex;flex-direction:column;gap:12px;margin-top:4px;color:#302D28;text-align:left}' +
+    '.sm-xbox{background:rgba(48,45,40,.05);border-radius:16px;padding:14px 16px;min-width:0}' +
+    '.sm-xbox h4{margin:0 0 8px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:#64594B}' +
+    '.sm-xbox p{margin:0;font-size:14px;line-height:1.55;color:#302D28}' +
+    '.sm-xbox p.sm-xmeta{font-size:12px;color:#64594B;margin-top:8px}.sm-xmeta a{color:inherit;text-decoration:underline}' +
+    '.sm-xbig{font-size:18px!important;font-weight:800}' +
+    '.sm-xdays{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 0;padding:0;list-style:none}' +
+    '.sm-xdays li{background:#fff;border-radius:12px;padding:10px;font-size:13px;line-height:1.5}.sm-xdays b{display:block}' +
+    '.sm-xrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}' +
+    '.sm-xlinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}' +
+    '.sm-xbtn{display:inline-flex;align-items:center;height:42px;padding:0 18px;border-radius:999px;border:1px solid #CFC7BC;background:transparent;color:#302D28;font:inherit;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}' +
+    '.sm-xbtn:hover{background:rgba(48,45,40,.08)}' +
+    '.sm-xnear{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}' +
+    '.sm-xnear button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:0;border-radius:12px;background:#fff;color:#302D28;font:inherit;font-size:14px;text-align:left;cursor:pointer}' +
+    '.sm-xnear button:hover{background:#F1EBE3}.sm-xnear small{display:block;font-size:12px;color:#64594B}' +
+    '.sm-xbtn:focus-visible,.sm-xnear button:focus-visible{outline:2px solid #302D28;outline-offset:2px}' +
+    '@media (max-width:560px){.sm-xdays{grid-template-columns:repeat(2,minmax(0,1fr))}}';
+  document.head.appendChild(css);
+
+  function X() { return window.SMX; }
+  function esc(s) { return X().esc(s); }
+  function getJSON(url) {
+    var ctl = 'AbortController' in window ? new AbortController() : null;
+    var t = ctl && setTimeout(function () { ctl.abort(); }, 8000);
+    return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      var exp = Date.parse(r.headers.get('Expires') || '');
+      return r.json().then(function (j) { clearTimeout(t); return { data: j, expires: exp }; });
+    });
+  }
+  function km(a, b) {
+    var r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 12742 * Math.asin(Math.sqrt(h));
+  }
+  function fmtKm(n) { return n < 1 ? '< 1 km' : Math.round(n) + ' km'; }
+  function time(d) { return d.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit', timeZone: TZ }); }
+  function dayKey(d) { return d.toLocaleDateString('en-CA', { timeZone: TZ }); }
+  function hour(d) { return +d.toLocaleTimeString('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: TZ }).slice(0, 2); }
+
+  /* Laden / fout / opnieuw proberen, per blok los van de rest van de pop-up */
+  function load(box, title, run) {
+    function go() {
+      box.innerHTML = '<h4>' + title + '</h4><p role="status">Laden…</p>';
+      run().then(function (html) { box.innerHTML = '<h4>' + title + '</h4>' + html; }).catch(function () {
+        var off = navigator.onLine === false;
+        box.innerHTML = '<h4>' + title + '</h4><p role="status">' + (off ? 'Je bent offline.' : 'Ophalen lukte niet.') + '</p><div class="sm-xlinks"><button type="button" class="sm-xbtn">Opnieuw proberen</button></div>';
+        box.querySelector('button').addEventListener('click', go);
+      });
+    }
+    go();
+  }
+
+  /* Zon (NOAA-benadering) en maan, lokaal berekend */
+  function sun(lat, lng, date, rise) {
+    var r = Math.PI / 180;
+    var n = Math.floor((Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) - Date.UTC(date.getUTCFullYear(), 0, 0)) / 864e5);
+    var g = 2 * Math.PI / 365 * (n - 1);
+    var eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    var dec = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    var ha = Math.acos(Math.cos(90.833 * r) / (Math.cos(lat * r) * Math.cos(dec)) - Math.tan(lat * r) * Math.tan(dec)) / r;
+    var min = 720 - 4 * (lng + (rise ? ha : -ha)) - eq;
+    return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()) + min * 6e4);
+  }
+  function moon(date) {
+    var age = (((date.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % 29.530588 + 29.530588) % 29.530588;
+    var names = ['Nieuwe maan', 'Wassende sikkel', 'Eerste kwartier', 'Wassende maan', 'Volle maan', 'Afnemende maan', 'Laatste kwartier', 'Afnemende sikkel'];
+    return { naam: names[Math.round(age / 29.530588 * 8) % 8], pct: Math.round((1 - Math.cos(2 * Math.PI * age / 29.530588)) / 2 * 100) };
+  }
+
+  /* Weer */
+  var cache = {};
+  function forecast(w) {
+    var url = MET + '?lat=' + w.lat.toFixed(4) + '&lon=' + w.lng.toFixed(4);
+    var c = cache[url];
+    if (!c) { try { c = JSON.parse(sessionStorage.getItem('sm-met:' + url) || 'null'); } catch (e) {} }
+    if (c && c.expires > Date.now()) return Promise.resolve(c);
+    return getJSON(url).then(function (res) {
+      var v = { expires: res.expires || Date.now() + 18e5, at: Date.now(), ts: res.data.properties.timeseries.map(function (t) {
+        var d = t.data.instant.details, n1 = t.data.next_1_hours, n6 = t.data.next_6_hours;
+        return { t: t.time, temp: d.air_temperature, p: d.air_pressure_at_sea_level, ws: d.wind_speed, wd: d.wind_from_direction,
+          rain: n1 ? n1.details.precipitation_amount : n6 ? n6.details.precipitation_amount : 0 };
+      }) };
+      cache[url] = v;
+      try { sessionStorage.setItem('sm-met:' + url, JSON.stringify(v)); } catch (e) {}
+      return v;
+    });
+  }
+  function bft(ms) { var lim = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7], i = 0; while (i < 12 && ms >= lim[i]) i++; return i; }
+  function dir(deg) { return ['N', 'NO', 'O', 'ZO', 'Z', 'ZW', 'W', 'NW'][Math.round(deg / 45) % 8]; }
+  function weather(w) {
+    return forecast(w).then(function (f) {
+      var now = Date.now();
+      var ts = f.ts.filter(function (t) { return Date.parse(t.t) > now - 36e5; });
+      if (!ts.length) throw new Error('leeg');
+      var cur = ts[0];
+      var later = ts.filter(function (t) { return Date.parse(t.t) >= Date.parse(cur.t) + 12 * 36e5; })[0];
+      var diff = later ? later.p - cur.p : 0;
+      var trend = !later ? '' : diff > 2 ? 'stijgend' : diff < -2 ? 'dalend' : 'stabiel';
+      var days = [], by = {};
+      ts.forEach(function (t) {
+        var d = new Date(t.t), k = dayKey(d);
+        if (!by[k]) { by[k] = { d: d, min: 99, max: -99, rain: 0, noon: null, gap: 99 }; days.push(by[k]); }
+        var x = by[k], gap = Math.abs(hour(d) - 14);
+        x.min = Math.min(x.min, t.temp); x.max = Math.max(x.max, t.temp); x.rain += t.rain;
+        if (gap < x.gap) { x.gap = gap; x.noon = t; }
+      });
+      var list = days.slice(0, 4).map(function (x, i) {
+        var name = i === 0 && dayKey(x.d) === dayKey(new Date()) ? 'Vandaag' : x.d.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', timeZone: TZ });
+        return '<li><b>' + name + '</b>' + Math.round(x.min) + '° / ' + Math.round(x.max) + '°<br>' + dir(x.noon.wd) + ' ' + bft(x.noon.ws) + ' Bft<br>' +
+          (x.rain < 0.05 ? 'Droog' : x.rain.toFixed(1).replace('.', ',') + ' mm') + '<br>' + Math.round(x.noon.p) + ' hPa</li>';
+      }).join('');
+      var today = new Date(), m = moon(today);
+      return '<p class="sm-xbig">' + Math.round(cur.temp) + '° · wind ' + dir(cur.wd) + ' ' + bft(cur.ws) + ' Bft</p>' +
+        '<p>Luchtdruk ' + Math.round(cur.p) + ' hPa' + (trend ? ', ' + trend + ' (komende 12 uur)' : '') + '<br>Zon op ' + time(sun(w.lat, w.lng, today, true)) + ', onder ' + time(sun(w.lat, w.lng, today, false)) +
+        '<br>' + m.naam + ' (' + m.pct + '% verlicht)</p><ul class="sm-xdays">' + list + '</ul>' +
+        '<p class="sm-xmeta">' + (w.exact ? 'Verwachting voor de ligging van het water' : 'Verwachting voor ' + esc(w.plaats || 'de plaats') + ' (ligging bij benadering)') +
+        ' · opgehaald ' + time(new Date(f.at)) + ' · <a href="https://api.met.no/doc/License" target="_blank" rel="noopener">MET Norway, CC BY 4.0</a>, samengevat</p>';
+    });
+  }
+
+  /* Rivierstand */
+  function norm(t) { return ' ' + String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim() + ' '; }
+  function riverPos(water, station) {
+    var r = norm(station.libelle_cours_eau).replace(/^ (le|la|les|l) /, ' ');
+    return r.trim().length < 3 ? -1 : norm(water).indexOf(r);
+  }
+  function river(w) {
+    var none = '<p>Geen meetstation met actuele gegevens gevonden voor deze rivier.</p>';
+    return getJSON(HUB + 'referentiel/stations?latitude=' + w.lat.toFixed(4) + '&longitude=' + w.lng.toFixed(4) + '&distance=30&size=200&en_service=true').then(function (res) {
+      var hits = (res.data.data || []).map(function (s) {
+        return { s: s, pos: riverPos(w.naam, s), km: km(w, { lat: s.latitude_station, lng: s.longitude_station }) };
+      }).filter(function (h) { return h.pos > -1; });
+      if (!hits.length) return none;
+      var first = Math.min.apply(null, hits.map(function (h) { return h.pos; }));
+      hits = hits.filter(function (h) { return h.pos === first; }).sort(function (a, b) { return a.km - b.km; }).slice(0, 6);
+      var from = new Date(Date.now() - 48 * 36e5).toISOString().slice(0, 19);
+      return getJSON(HUB + 'observations_tr?code_entite=' + hits.map(function (h) { return h.s.code_station; }).join(',') + '&date_debut_obs=' + from + '&sort=desc&size=10000').then(function (o) {
+        var obs = o.data.data || [];
+        for (var i = 0; i < hits.length; i++) {
+          var mine = obs.filter(function (x) { return x.code_station === hits[i].s.code_station && x.resultat_obs != null; });
+          if (!mine.length) continue;
+          var out = [series(mine, 'H'), series(mine, 'Q')].filter(Boolean);
+          if (!out.length) continue;
+          return out.join('') + '<p class="sm-xmeta">Meetstation ' + esc(hits[i].s.libelle_station) + ', ' + fmtKm(hits[i].km) + ' hemelsbreed · onbewerkte meting van <a href="https://hubeau.eaufrance.fr" target="_blank" rel="noopener">Hub’Eau</a></p>';
+        }
+        return none;
+      });
+    });
+  }
+  function series(obs, kind) {
+    var a = obs.filter(function (x) { return x.grandeur_hydro === kind; }).sort(function (p, q) { return Date.parse(q.date_obs) - Date.parse(p.date_obs); });
+    if (!a.length || Date.now() - Date.parse(a[0].date_obs) > 24 * 36e5) return '';
+    var t = Date.parse(a[0].date_obs) - 24 * 36e5;
+    var old = a.filter(function (x) { return Date.parse(x.date_obs) <= t; })[0];
+    if (old && t - Date.parse(old.date_obs) > 6 * 36e5) old = null;
+    var when = new Date(a[0].date_obs).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TZ });
+    var txt;
+    if (kind === 'H') {
+      if (!old) return '';
+      var cm = Math.round((a[0].resultat_obs - old.resultat_obs) / 10);
+      txt = 'Waterpeil: ' + (Math.abs(cm) < 3 ? 'stabiel' : (cm > 0 ? '↑ ' : '↓ ') + Math.abs(cm) + ' cm ' + (cm > 0 ? 'gestegen' : 'gezakt')) + ' in 24 uur';
+    } else {
+      var q = a[0].resultat_obs / 1000, pct = old && old.resultat_obs > 0 ? Math.round((a[0].resultat_obs / old.resultat_obs - 1) * 100) : null;
+      txt = 'Afvoer: ' + (q < 10 ? q.toFixed(1).replace('.', ',') : Math.round(q)) + ' m³/s' + (pct == null ? '' : ' (' + (pct > 0 ? '+' : '') + pct + '% in 24 uur)');
+    }
+    return '<p>' + txt + ' <small>· ' + when + '</small></p>';
+  }
+
+  /* Bereikbaarheid */
+  function route(w) {
+    var q = [w.naam.split(/\s+[–-]\s+/)[0].replace(/\(.*?\)/g, '').trim(), w.plaats, 'France'].filter(Boolean).join(', ');
+    var ll = w.lat.toFixed(6) + ',' + w.lng.toFixed(6);
+    var g = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(w.exact ? ll : q);
+    var z = 'https://waze.com/ul?' + (w.exact ? 'll=' + ll : 'q=' + encodeURIComponent(q)) + '&navigate=yes';
+    var min = w.km != null ? Math.round(w.km / 88 * 12) * 5 : 0;
+    return '<h4>Bereikbaarheid</h4><p>' + (w.km != null ? '≈ ' + Math.round(w.km) + ' km rijden' + (min ? ', ongeveer ' + (min >= 60 ? Math.floor(min / 60) + ' u ' + (min % 60 ? min % 60 + ' min' : '') : min + ' min') : '') : 'Afstand onbekend') +
+      (w.exact ? '' : '<br>Exacte ligging onbekend: de kaart zoekt op naam en plaats.') + '</p>' +
+      '<div class="sm-xlinks"><a class="sm-xbtn" href="' + g + '" target="_blank" rel="noopener">Google Maps ↗</a><a class="sm-xbtn" href="' + z + '" target="_blank" rel="noopener">Waze ↗</a></div>';
+  }
+
+  /* In de buurt */
+  function nearby(w) {
+    return X().state.waters.filter(function (o) { return o.id !== w.id && o.actief; })
+      .map(function (o) { return { w: o, km: km(w, o) }; })
+      .filter(function (o) { return o.km <= 50; })
+      .sort(function (a, b) { return a.km - b.km; }).slice(0, 3);
+  }
+  function near(w) {
+    var list = nearby(w), x = X(), saved = x.state.saved || [];
+    return '<h4>In de buurt</h4>' + (list.length ? '<ul class="sm-xnear">' + list.map(function (o) {
+      var n = o.w;
+      return '<li><button type="button" data-act="more" data-id="' + esc(n.id) + '"><span><b>' + esc(n.naam) + '</b><small>' + esc(x.TYPE_LABEL[n.type] || n.type) + ' · ' + (n.nacht ? 'nachtvissen' : 'alleen overdag') + (saved.indexOf(n.id) > -1 ? ' · ♥ bewaard' : '') + '</small></span><span>' + (w.exact && n.exact ? '' : '≈ ') + fmtKm(o.km) + '</span></button></li>';
+    }).join('') + '</ul><p class="sm-xmeta">Afstanden hemelsbreed.</p>' : '<p>Geen andere wateren binnen 50 km.</p>');
+  }
+
+  function add(sheet, w) {
+    var inner = sheet.querySelector('.sm-sheet-in');
+    if (!inner || inner.querySelector('.sm-xtra')) return;
+    var d = document.createElement('div');
+    d.className = 'sm-xtra';
+    d.innerHTML = '<section class="sm-xbox" data-x="weer"></section>' + (w.type === 'rivier' ? '<section class="sm-xbox" data-x="rivier"></section>' : '') +
+      '<div class="sm-xrow"><section class="sm-xbox">' + route(w) + '</section><section class="sm-xbox">' + near(w) + '</section></div>';
+    inner.appendChild(d);
+    /* de oude kaartlink is nu dubbel */
+    [].forEach.call(inner.querySelectorAll('.sm-dlinks a[href^="https://www.google.com/maps"]'), function (a) { a.remove(); });
+    [].forEach.call(d.querySelectorAll('.sm-xnear button'), function (b) {
+      b.addEventListener('click', function () {
+        var next = X().state.waters.filter(function (o) { return o.id === b.getAttribute('data-id'); })[0];
+        if (!next) return;
+        var close = inner.querySelector('.sm-dx') || inner.querySelector('.sm-btn');
+        if (close) close.click();
+        X().openDetail(next);
+      });
+    });
+    load(d.querySelector('[data-x="weer"]'), 'Omstandigheden', function () { return weather(w); });
+    if (w.type === 'rivier') load(d.querySelector('[data-x="rivier"]'), 'Rivierstand', function () { return river(w); });
+  }
+
+  var lastId = null;
+  document.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('[data-act="more"]'); if (t) lastId = t.getAttribute('data-id'); }, true);
+  new MutationObserver(function (ms) {
+    ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) {
+      if (n.nodeType !== 1 || !n.classList.contains('sm-sheet') || !lastId || !X()) return;
+      var w = X().state.waters.filter(function (o) { return o.id === lastId; })[0];
+      if (w) add(n, w);
+    }); });
+  }).observe(document.body, { childList: true });
+  } catch (e) {
+    console.error('[StekMatch] Pagina /bewaard (5)', e);
+  }
+})();
