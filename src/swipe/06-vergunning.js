@@ -4,7 +4,7 @@
  */
 (function () {
   try {
-  (function(){var r=document.querySelector('[data-sm-app]');if(!r)return;
+  (function(){var r=document.querySelector('[data-sm-app]')||document.createElement('div'); // zonder app: alleen de popup (zoeken)
   var D={'05':'Hautes-Alpes','07':'Ardèche','39':'Jura','48':'Lozère','73':'Savoie','74':'Haute-Savoie'},T='Interfederale vispas geldt hier niet';
 
   function nr(t){var m=/\(([0-9][0-9AB])\)/.exec(t||'');return m&&D[m[1]]?m[1]:null}

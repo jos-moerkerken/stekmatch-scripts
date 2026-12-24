@@ -14,8 +14,9 @@
   var KMH = 88;
   var FED = { '59': 'https://www.peche59.com', '62': 'https://www.peche62.fr', '80': 'https://www.peche80.com', '02': 'https://www.peche02.fr', '08': 'https://www.peche08.fr', '51': 'https://www.peche51.fr', '10': 'https://www.fedepeche10.fr', '52': 'https://www.peche52.fr', '55': 'https://www.peche55.fr', '57': 'https://www.federationpeche57.fr' };
   var root = document.querySelector('[data-sm-app]');
-  if (!root) return;
-  var MODE = root.getAttribute('data-sm-app');
+  var MODE = root && root.getAttribute('data-sm-app');
+  // Vóórdat latere scripts (departementfilter, media) fetch vervangen: zoeken gebruikt alle wateren.
+  var rawFetch = window.fetch.bind(window);
   var MONTHS = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
   var TYPE_LABEL = { 'kanaal': 'Kanaal', 'rivier': 'Rivier', 'meer': 'Meer', 'groot-water': 'Groot water', 'kleine-plassen': 'Kleine plas' };
   var PLAS = { 'meer': 1, 'groot-water': 1, 'kleine-plassen': 1 };
@@ -459,6 +460,26 @@
   }
   card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
   }
+  // Voor het zoeken in de navigatiebalk; werkt ook op pagina's zonder swipe-app.
+  window.SMZ = {
+  state: state, TYPE_LABEL: TYPE_LABEL, esc: esc, fmt: fmt, openDetail: openDetail, waitMs: waitMs, saveJSON: saveJSON, loadJSON: loadJSON,
+  isApp: !!root,
+  herteken: function () { if (MODE === 'bewaard' && state.waters.length) renderSaved(); },
+  wateren: function () {
+  var woon = ((state.member || {}).customFields || {}).woonplaats;
+  return Promise.all([
+  rawFetch(SHEET_CSV_URL).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); }),
+  rawFetch(FED_CSV_URL).then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; }),
+  geocode(woon)
+  ]).then(function (out) {
+  if (/url/.test(out[1] || '')) parseCSV(out[1]).forEach(function (f) { var n = String(f.nr || '').replace(/\D/g, ''); if (n.length === 1) n = '0' + n; if (n && /^https?:\/\//.test(f.url || '')) FED[n] = f.url; });
+  state.home = state.home || out[2];
+  return parseCSV(out[0]).map(normalize).filter(function (w) { return w.id && w.naam && w.actief && !isNaN(w.lat) && !isNaN(w.lng); })
+  .map(function (w) { w.km = out[2] ? hav(out[2], w) * ROAD_FACTOR : null; return w; });
+  });
+  }
+  };
+  if (!root) return;
   root.addEventListener('click', function (e) {
   var a = e.target.closest('[data-act]'); if (!a) return;
   var act = a.getAttribute('data-act');
@@ -830,5 +851,203 @@
   start();
   } catch (e) {
     console.error('[StekMatch] Kennis delen', e);
+  }
+})();
+
+/*
+ * Zoeken op naam vanuit de navigatiebalk (24-12-2026). Alleen voor leden met een actief plan.
+ * Zoekt in alle actieve wateren, los van de voorkeuren; wat daarbuiten valt krijgt een label.
+ */
+(function () {
+  try {
+  var Z = window.SMZ, nav = document.querySelector('[data-nav-status]');
+  if (!Z || !nav) return;
+  var esc = Z.esc, MAX = 20;
+  var LOEP = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>';
+  var HART = '<svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15.5 3 10.5C2.3 7 4.5 4.5 7.5 4.5c2 0 3.6 1.2 4.5 2.8.9-1.600 2.500-2.800 4.500-2.800 3 0 5.200 2.500 4.500 6C20 15.500 12 20 12 20z"/></svg>';
+  var member, trigger, box, input, list, status, wateren, laden;
+
+  function betaald(m) { return (m.planConnections || []).some(function (p) { return p.active !== false && (p.status === 'ACTIVE' || p.status === 'TRIALING'); }); }
+  function norm(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function buiten(w) {
+    var g = Z.state.json.gebied, p = member.customFields || {};
+    if (g && (g.modus === 'alleen' || g.modus === 'behalve')) {
+      var in_ = (g.deps || []).map(String).indexOf(w.nr) > -1;
+      return g.modus === 'alleen' ? !in_ : in_;
+    }
+    var max = parseFloat(p['max-km']);
+    return p['geen-max-km'] !== 'ja' && w.km != null && !isNaN(max) && w.km > max;
+  }
+
+  function stijl() {
+    var s = document.createElement('style');
+    s.textContent =
+      '.sm-zknop{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}' +
+      '.nav__start>.sm-zknop{margin-left:auto;margin-right:4px;padding:0}.nav__start>.sm-zknop span{display:none}' +
+      '.sm-zknop:focus-visible{outline:2px solid currentColor;outline-offset:2px}' +
+      '.sm-z{position:fixed;inset:0;z-index:9998;background:rgba(15,13,11,.6);display:flex;justify-content:center;align-items:flex-start;padding:10vh 16px 16px}.sm-z[hidden]{display:none}' +
+      '.sm-z *{box-sizing:border-box}' +
+      '.sm-zin{width:100%;max-width:640px;max-height:80vh;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:24px;background:#FAF6F1;color:#302D28;text-align:left}' +
+      '.sm-zkop{display:flex;justify-content:space-between;align-items:center;gap:12px}.sm-zkop label{margin:0;font-size:20px;font-weight:800}' +
+      '.sm-zin input{width:100%;min-height:48px;padding:10px 16px;border:1px solid #8A7F72;border-radius:999px;background:#fff;color:#302D28;font:inherit;font-size:16px}' +
+      '.sm-zstatus{margin:0;font-size:14px;line-height:1.5;color:#4E4A43}.sm-zstatus a{color:#302D28;text-decoration:underline}' +
+      '.sm-zlijst{list-style:none;margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain}' +
+      '.sm-zlijst li{display:flex;align-items:center;gap:8px;border-top:1px solid #E6E2DC}' +
+      '.sm-zres{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:12px 4px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}' +
+      '.sm-zres b{font-size:16px}.sm-zres small{font-size:13px;color:#4E4A43}.sm-zres em{font-style:normal;font-weight:700;color:#9A3110}' +
+      '.sm-zicoon{flex:0 0 44px;height:44px;display:flex;align-items:center;justify-content:center;border:1px solid #8A7F72;border-radius:50%;background:transparent;color:#302D28;cursor:pointer;padding:0}' +
+      '.sm-zicoon svg path{fill:none}.sm-zicoon[aria-pressed=true]{background:#BD3F12;border-color:#BD3F12;color:#fff}.sm-zicoon[aria-pressed=true] svg path{fill:currentColor}' +
+      '.sm-zin input:focus-visible,.sm-zin button:focus-visible{outline:2px solid #302D28;outline-offset:-2px}' +
+      '.sm-zicoon[aria-pressed=true]:focus-visible{outline-offset:2px}' +
+      '@media (max-width:767px){.sm-z{padding:0}.sm-zin{max-width:none;max-height:none;height:100%;border-radius:0}}';
+    document.head.appendChild(s);
+  }
+
+  function plaatsKnop() {
+    var mobiel = window.matchMedia('(max-width: 991px)').matches;
+    var doel = nav.querySelector(mobiel ? '.nav__start' : '.nav__end-inner');
+    if (!doel) return;
+    var voor = mobiel ? doel.querySelector('.nav__hamburger') : doel.querySelector('[data-ms-content="members"]');
+    doel.insertBefore(trigger, voor);
+  }
+
+  function bouw() {
+    box = document.createElement('div');
+    box.className = 'sm-z'; box.hidden = true;
+    box.setAttribute('data-lenis-prevent', '');
+    box.innerHTML = '<div class="sm-zin" role="dialog" aria-modal="true" aria-labelledby="sm-zt">' +
+      '<div class="sm-zkop"><label id="sm-zt" for="sm-zq">Water zoeken</label><button type="button" class="sm-zicoon" data-z="sluit" aria-label="Sluiten">✕</button></div>' +
+      '<input id="sm-zq" type="search" placeholder="Naam of plaats" autocomplete="off" enterkeyhint="search">' +
+      '<p class="sm-zstatus" role="status"></p><ul class="sm-zlijst"></ul></div>';
+    document.body.appendChild(box);
+    input = box.querySelector('input'); list = box.querySelector('ul'); status = box.querySelector('.sm-zstatus');
+    var t;
+    input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(zoek, 150); });
+    box.addEventListener('click', klik);
+    box.addEventListener('keydown', toets);
+    // Sluit "Meer info", dan gaat de focus terug naar het resultaat.
+    var terug;
+    new MutationObserver(function (ms) {
+      ms.forEach(function (m) {
+        [].forEach.call(m.addedNodes, function (n) { if (n.classList && n.classList.contains('sm-sheet') && !box.hidden) terug = document.activeElement && box.contains(document.activeElement) ? document.activeElement : terug; });
+        [].forEach.call(m.removedNodes, function (n) { if (n.classList && n.classList.contains('sm-sheet') && !box.hidden) (terug && box.contains(terug) ? terug : input).focus(); });
+      });
+    }).observe(document.body, { childList: true });
+    box._onthoud = function (b) { terug = b; };
+  }
+
+  var oudeOverflow;
+  function open() {
+    if (!box) bouw();
+    var html = document.documentElement;
+    oudeOverflow = html.style.overflow; html.style.overflow = 'hidden';
+    box.hidden = false; input.focus();
+    haal();
+  }
+  function sluit() {
+    box.hidden = true; document.documentElement.style.overflow = oudeOverflow;
+    trigger.focus();
+  }
+
+  // Op de swipe- en bewaardpagina laadt de app de ledengegevens zelf; daar wachten we op.
+  function ledengegevens() {
+    if (!Z.isApp) return Z.loadJSON();
+    return new Promise(function (res, rej) {
+      var n = 0, i = setInterval(function () {
+        if (Z.state.waters.length) { clearInterval(i); res(); }
+        else if (++n > 100) { clearInterval(i); rej(); }
+      }, 100);
+    });
+  }
+  function haal() {
+    if (wateren) return zoek();
+    if (laden) return;
+    status.textContent = 'Wateren ophalen…';
+    laden = ledengegevens().then(Z.wateren).then(function (w) { wateren = w; laden = null; zoek(); }, function () {
+      laden = null;
+      status.innerHTML = (navigator.onLine === false ? 'Je bent offline.' : 'De wateren konden niet worden geladen.') + ' <button type="button" class="sm-zres" data-z="opnieuw"><b>Opnieuw proberen</b></button>';
+    });
+  }
+
+  function zoek() {
+    if (!wateren) return;
+    var q = norm(input.value), woorden = q.split(' ');
+    if (q.length < 2) { list.innerHTML = ''; status.textContent = 'Typ minimaal 2 letters van de naam of plaats.'; return; }
+    var hits = wateren.filter(function (w) {
+      var t = norm(w.naam + ' ' + w.plaats + ' ' + w.dep);
+      return woorden.every(function (x) { return t.indexOf(x) > -1; });
+    });
+    function rang(w) { var n = ' ' + norm(w.naam); return n.indexOf(' ' + q) > -1 ? 0 : woorden.every(function (x) { return n.indexOf(x) > -1; }) ? 1 : 2; }
+    hits.sort(function (a, b) { return rang(a) - rang(b) || (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km) || a.naam.localeCompare(b.naam); });
+    if (!hits.length) {
+      list.innerHTML = '';
+      status.innerHTML = 'Niet gevonden. Dit water staat (nog) niet in StekMatch; dat zegt niets over of je er mag nachtvissen. <a href="mailto:info@stekmatch.nl?subject=' + encodeURIComponent('Water ontbreekt: ' + input.value.trim()) + '">Meld het water</a>';
+      return;
+    }
+    status.textContent = hits.length > MAX ? hits.length + ' wateren gevonden, de eerste ' + MAX + ' staan hieronder. Typ verder om te verfijnen.' : hits.length + (hits.length === 1 ? ' water gevonden' : ' wateren gevonden');
+    list.innerHTML = hits.slice(0, MAX).map(function (w) {
+      var aan = Z.state.saved.indexOf(w.id) > -1;
+      var meta = [esc(w.plaats), esc(w.dep) + ' (' + esc(w.nr) + ')', esc(Z.TYPE_LABEL[w.type] || w.type), w.km != null ? '≈ ' + Math.round(w.km) + ' km' : ''].filter(Boolean).join(' · ');
+      return '<li><button type="button" class="sm-zres" data-act="more" data-id="' + esc(w.id) + '"><b>' + esc(w.naam) + '</b><small>' + meta + '</small>' +
+        (buiten(w) ? '<small><em>Buiten je voorkeursgebied</em></small>' : '') + '</button>' +
+        '<button type="button" class="sm-zicoon" data-z="bewaar" data-id="' + esc(w.id) + '" aria-pressed="' + aan + '" aria-label="' + esc(w.naam) + ' bewaren">' + HART + '</button></li>';
+    }).join('');
+  }
+
+  function klik(e) {
+    if (e.target === box) return sluit();
+    var b = e.target.closest('button'); if (!b) return;
+    var z = b.getAttribute('data-z'), id = b.getAttribute('data-id');
+    if (z === 'sluit') sluit();
+    else if (z === 'opnieuw') { input.focus(); haal(); }
+    else if (z === 'bewaar') {
+      var i = Z.state.saved.indexOf(id), was = i > -1;
+      if (was) Z.state.saved.splice(i, 1); else Z.state.saved.push(id);
+      b.setAttribute('aria-pressed', !was);
+      Z.saveJSON(true).then(function () { Z.herteken(); }, function () {
+        var j = Z.state.saved.indexOf(id);
+        if (was && j < 0) Z.state.saved.push(id); else if (!was && j > -1) Z.state.saved.splice(j, 1);
+        b.setAttribute('aria-pressed', was);
+        status.textContent = 'Opslaan lukte niet. Probeer het opnieuw.';
+      });
+    } else if (id) {
+      var w = wateren.filter(function (x) { return x.id === id; })[0];
+      if (w) { box._onthoud(b); Z.openDetail(w); }
+    }
+  }
+
+  function toets(e) {
+    e.stopPropagation(); // pijltjes mogen niet de swipekaart bedienen
+    if (e.key === 'Escape') { e.preventDefault(); return sluit(); }
+    var res = [].slice.call(box.querySelectorAll('.sm-zlijst .sm-zres'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      var i = res.indexOf(document.activeElement);
+      if (e.target !== input && i < 0) return;
+      e.preventDefault();
+      var n = i + (e.key === 'ArrowDown' ? 1 : -1);
+      if (n < 0) input.focus(); else if (res[n]) res[n].focus();
+    } else if (e.key === 'Tab') {
+      var f = [].slice.call(box.querySelectorAll('button,input,a[href]'));
+      var eerste = f[0], laatste = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === eerste) { e.preventDefault(); laatste.focus(); }
+      else if (!e.shiftKey && document.activeElement === laatste) { e.preventDefault(); eerste.focus(); }
+    }
+  }
+
+  Z.waitMs().then(function () { return window.$memberstackDom.getCurrentMember(); }).then(function (r) {
+    member = r && r.data;
+    if (!member || !betaald(member)) return;
+    Z.state.member = Z.state.member || member;
+    stijl();
+    trigger = document.createElement('button');
+    trigger.type = 'button'; trigger.className = 'sm-zknop';
+    trigger.setAttribute('aria-label', 'Water zoeken'); trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.innerHTML = LOEP + '<span>Zoeken</span>';
+    trigger.addEventListener('click', open);
+    plaatsKnop();
+    window.matchMedia('(max-width: 991px)').addEventListener('change', plaatsKnop);
+  }).catch(function (e) { console.warn('[StekMatch] Zoeken niet gestart', e); });
+  } catch (e) {
+    console.error('[StekMatch] Zoeken in navigatiebalk', e);
   }
 })();
