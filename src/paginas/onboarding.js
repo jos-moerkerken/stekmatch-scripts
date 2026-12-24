@@ -394,7 +394,7 @@
         if (!naam) { fout.textContent = 'Vul je voornaam in.'; kdNaam.setAttribute('aria-invalid', 'true'); kdNaam.focus(); return; }
         if (!ms) { fout.textContent = 'Er ging iets mis. Vernieuw de pagina en probeer het opnieuw.'; return; }
         bezig = true; fout.textContent = ''; verder.textContent = 'Opslaan…';
-        // Meteen opslaan: ook wie daarna op Overslaan klikt, houdt zijn naam en keuze.
+        // Meteen opslaan: ook wie de vragen niet afmaakt, houdt zijn naam en keuze.
         ms.updateMember({ customFields: { 'first-name': naam } })
           .then(function () { return kdSave(ms); })
           .then(function () { toon('intro', true); }, function () { fout.textContent = 'Opslaan lukte niet. Ben je ingelogd? Probeer het opnieuw.'; })
@@ -404,6 +404,8 @@
       var terug = document.createElement('a');
       terug.className = 'ob-skip'; terug.href = '#'; terug.setAttribute('role', 'button'); terug.textContent = 'Terug';
       terug.addEventListener('click', function (e) { e.preventDefault(); toon('naam', true); });
+      var overslaan = intro.querySelector('[data-ob="skip"]');
+      if (overslaan) overslaan.parentNode.removeChild(overslaan); // vervallen (24-12-2026)
       var acties = intro.querySelector('.ob-intro-actions');
       if (acties) acties.appendChild(terug);
       var kop = intro.querySelector('.ob-eyebrow');
