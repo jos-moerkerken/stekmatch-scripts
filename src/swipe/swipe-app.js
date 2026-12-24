@@ -563,7 +563,7 @@
   var root = document.querySelector('[data-sm-app="swipe"],[data-sm-app="bewaard"]');
   if (!root || !window.SMX) return;
   var MODE = root.getAttribute('data-sm-app');
-  var PORTIER = window.SM_PORTIER || ''; // URL van de Cloudflare Worker
+  var PORTIER = window.SM_PORTIER || 'https://stekmatch-portier.josmoerkerken-68b.workers.dev'; // URL van de Cloudflare Worker
   var VERSIE_TOESTEMMING = 2;
   var X = window.SMX, esc = X.esc;
   var TIPS = { voerboot: 'Voerboot handig', bereikbaar: 'Makkelijk te bereiken', parkeren: 'Parkeren bij het water', rustig: 'Rustig', druk: 'Druk', obstakels: 'Veel obstakels' };
