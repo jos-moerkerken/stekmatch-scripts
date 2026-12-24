@@ -355,7 +355,8 @@
         '.ob-section.ob-is-intro .ob-visual{display:none!important}' +
         '#onboarding [data-ob="naam"],#onboarding [data-ob="intro"]{text-align:center;align-items:center}' +
         '#onboarding [data-ob="naam"]>*,#onboarding [data-ob="intro"]>*{max-width:32rem}' +
-        '#onboarding [data-ob="naam"] h1,#onboarding [data-ob="intro"] h1{overflow-wrap:anywhere}' +
+        '#onboarding [data-ob="naam"] h1,#onboarding [data-ob="intro"] h1{overflow-wrap:anywhere;text-wrap:balance;font-size:clamp(2.5rem,6vw,4.5rem);line-height:1.05;max-width:56rem}' +
+        '.ob-section.ob-is-intro .ob-wrap{flex-basis:56rem;max-width:56rem}' +
         '#onboarding [data-ob="naam"] h1:focus,#onboarding [data-ob="intro"] h1:focus{outline:none}' +
         '#onboarding [data-ob="naam"] input[type="text"]{width:100%;margin:0;text-align:center}' +
         '#onboarding [data-ob="naam"] label.ob-intro-text{font-weight:400}' +
