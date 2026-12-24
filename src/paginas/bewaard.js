@@ -41,18 +41,19 @@
       if (!list.length) return;
       cur = (i + list.length) % list.length;
       var p = list[cur], img = box.children[cur];
-      if (!img.src) img.src = p.src;
+      if (p.src && !img.src) img.src = p.src;
       [].forEach.call(box.children, function (m, k) { m.classList.toggle('on', k === cur); });
       [].forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === cur); });
-      cr.hidden = !(p.author || p.aerial || p.sfeer); cr.textContent = p.aerial ? '© IGN – luchtfoto' : p.sfeer ? 'Illustratie · nog geen foto' : (p.author ? '© ' + p.author : ''); if (p.sfeer) cr.removeAttribute('href'); else cr.href = p.link || '#';
+      cr.hidden = !(p.author || p.aerial); cr.textContent = p.aerial ? '© IGN – luchtfoto' + (w.approx ? ' · ligging bij benadering' : '') : (p.author ? '© ' + p.author : ''); cr.href = p.link || '#';
     }
     a.querySelector('.prev').addEventListener('click', function () { show(cur - 1); });
     a.querySelector('.next').addEventListener('click', function () { show(cur + 1); });
     x.getPhotos(w).then(function (ph) {
       list = ph || [];
       list.forEach(function (p, i) {
+        if (p.sfeer) { box.appendChild(x.noPhoto()); return; }
         var img = document.createElement('img'); img.alt = i === 0 ? 'Foto bij ' + w.naam : ''; img.decoding = 'async';
-        img.onerror = function () { img.remove(); list.splice(list.indexOf(p), 1); if (cur >= list.length) cur = 0; dots.innerHTML = list.length > 1 ? list.map(function () { return '<i></i>'; }).join('') : ''; show(cur); };
+        img.onerror = function () { img.remove(); list.splice(list.indexOf(p), 1); if (cur >= list.length) cur = 0; dots.innerHTML = list.length > 1 ? list.map(function () { return '<i></i>'; }).join('') : ''; if (!list.length) { box.appendChild(x.noPhoto()); list.push({ sfeer: true }); cr.hidden = true; } show(cur); };
         box.appendChild(img);
       });
       if (list.length > 1) { dots.innerHTML = list.map(function () { return '<i></i>'; }).join(''); a.querySelectorAll('.sm-tnav').forEach(function (b) { b.hidden = false; }); }
@@ -597,7 +598,7 @@
       return '<p class="sm-xbig">' + Math.round(cur.temp) + '° · wind ' + dir(cur.wd) + ' ' + bft(cur.ws) + ' Bft</p>' +
         '<p>Luchtdruk ' + Math.round(cur.p) + ' hPa' + (trend ? ', ' + trend + ' (komende 12 uur)' : '') + '<br>Zon op ' + time(sun(w.lat, w.lng, today, true)) + ', onder ' + time(sun(w.lat, w.lng, today, false)) +
         '<br>' + m.naam + ' (' + m.pct + '% verlicht)</p><ul class="sm-xdays">' + list + '</ul>' +
-        '<p class="sm-xmeta">' + (w.exact ? 'Verwachting voor de ligging van het water' : 'Verwachting voor ' + esc(w.plaats || 'de plaats') + ' (ligging bij benadering)') +
+        '<p class="sm-xmeta">' + (w.exact ? 'Verwachting voor de ligging van het water' + (w.approx ? ' (bij benadering)' : '') : 'Verwachting voor ' + esc(w.plaats || 'de plaats') + ' (ligging bij benadering)') +
         ' · opgehaald ' + time(new Date(f.at)) + ' · <a href="https://api.met.no/doc/License" target="_blank" rel="noopener">MET Norway, CC BY 4.0</a>, samengevat</p>';
     });
   }
@@ -658,7 +659,7 @@
     var z = 'https://waze.com/ul?' + (w.exact ? 'll=' + ll : 'q=' + encodeURIComponent(q)) + '&navigate=yes';
     var min = w.km != null ? Math.round(w.km / 88 * 12) * 5 : 0;
     return '<h4>Bereikbaarheid</h4><p>' + (w.km != null ? '≈ ' + Math.round(w.km) + ' km rijden' + (min ? ', ongeveer ' + (min >= 60 ? Math.floor(min / 60) + ' u ' + (min % 60 ? min % 60 + ' min' : '') : min + ' min') : '') : 'Afstand onbekend') +
-      (w.exact ? '' : '<br>Exacte ligging onbekend: de kaart zoekt op naam en plaats.') + '</p>' +
+      (w.exact ? (w.approx ? '<br>Ligging bij benadering: controleer de plek voor je vertrekt.' : '') : '<br>Exacte ligging onbekend: de kaart zoekt op naam en plaats.') + '</p>' +
       '<div class="sm-xlinks"><a class="sm-xbtn" href="' + g + '" target="_blank" rel="noopener">Google Maps ↗</a><a class="sm-xbtn" href="' + z + '" target="_blank" rel="noopener">Waze ↗</a></div>';
   }
 
@@ -673,7 +674,7 @@
     var list = nearby(w), x = X(), saved = x.state.saved || [];
     return '<h4>In de buurt</h4>' + (list.length ? '<ul class="sm-xnear">' + list.map(function (o) {
       var n = o.w;
-      return '<li><button type="button" data-act="more" data-id="' + esc(n.id) + '"><span><b>' + esc(n.naam) + '</b><small>' + esc(x.TYPE_LABEL[n.type] || n.type) + ' · ' + (n.nacht ? 'nachtvissen' : 'alleen overdag') + (saved.indexOf(n.id) > -1 ? ' · ♥ bewaard' : '') + '</small></span><span>' + (w.exact && n.exact ? '' : '≈ ') + fmtKm(o.km) + '</span></button></li>';
+      return '<li><button type="button" data-act="more" data-id="' + esc(n.id) + '"><span><b>' + esc(n.naam) + '</b><small>' + esc(x.TYPE_LABEL[n.type] || n.type) + ' · ' + (n.nacht ? 'nachtvissen' : 'alleen overdag') + (saved.indexOf(n.id) > -1 ? ' · ♥ bewaard' : '') + '</small></span><span>' + (w.exact && n.exact && !w.approx && !n.approx ? '' : '≈ ') + fmtKm(o.km) + '</span></button></li>';
     }).join('') + '</ul><p class="sm-xmeta">Afstanden hemelsbreed.</p>' : '<p>Geen andere wateren binnen 50 km.</p>');
   }
 

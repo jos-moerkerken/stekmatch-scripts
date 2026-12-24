@@ -93,7 +93,7 @@
   nacht: (o.nachtvissen || 'ja').toLowerCase() !== 'nee', seizoen: (o.seizoen || '').toLowerCase().split(/[,; ]+/).filter(function (m) { return MONTHS.indexOf(m) > -1; }),
   rubberboot: (o.rubberboot || 'onbekend').toLowerCase(), voerboot: (o.voerboot || 'onbekend').toLowerCase(),
   elektromotor: (o.elektromotor || 'onbekend').toLowerCase(), verbrandingsmotor: (o.verbrandingsmotor || 'onbekend').toLowerCase(),
-  beschrijving: o.beschrijving, regels: o.regels, status: o.status, bron: o.bron, exact: !!lig, fotos: (o.fotos || '').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); }), actief: (o.actief || 'ja').toLowerCase() !== 'nee',
+  beschrijving: o.beschrijving, regels: o.regels, status: o.status, bron: o.bron, exact: !!lig, approx: !!lig && (o.benadering || '').toLowerCase() === 'ja', fotos: (o.fotos || '').split(/[\s,]+/).filter(function (u) { return /^https?:\/\//.test(u); }), actief: (o.actief || 'ja').toLowerCase() !== 'nee',
   federatie: /^https?:\/\//.test(o.federatie || '') ? o.federatie : (FED[nr] || '')
   };
   }
@@ -171,75 +171,37 @@
   link: 'https://www.geoportail.gouv.fr/carte?c=' + w.lng + ',' + w.lat + '&z=16&l0=ORTHOIMAGERY.ORTHOPHOTOS::GEOPORTAIL:OGC:WMTS(1)&permalink=yes', author: '', license: '', aerial: true };
   }
   function inFrance(w) { return w.lat > 41 && w.lat < 51.2 && w.lng > -5.5 && w.lng < 9.7; }
-  // Sfeerbeeld per type water als er geen foto is (geen exacte ligging, niets op Commons).
-  function sfeerbeeld(w) {
-  var h = 0, id = String(w.id || w.naam || 'x');
-  for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-  function r(n) { h = (h * 1103515245 + 12345) >>> 0; return (h >>> 8) % n; }
-  var W = 980, H = 700, t = w.type, Y = t === 'groot-water' ? 330 : t === 'kanaal' || t === 'rivier' ? 300 : 350;
-  var mx = 140 + r(700), my = 70 + r(90), flip = r(2), s = [];
-  s.push('<defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16130F"/><stop offset=".5" stop-color="#2B2520"/><stop offset="1" stop-color="#6A5A48"/></linearGradient>' +
-  '<linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4E463C"/><stop offset="1" stop-color="#26221D"/></linearGradient>' +
-  '<radialGradient id="c"><stop offset="0" stop-color="#FAF6F1" stop-opacity=".35"/><stop offset="1" stop-color="#FAF6F1" stop-opacity="0"/></radialGradient>' +
-  '<radialGradient id="d"><stop offset="0" stop-color="#E0603A" stop-opacity=".55"/><stop offset="1" stop-color="#E0603A" stop-opacity="0"/></radialGradient></defs>');
-  s.push('<rect width="' + W + '" height="' + H + '" fill="url(#a)"/>');
-  for (i = 0; i < 26; i++) s.push('<circle cx="' + r(W) + '" cy="' + r(Y - 60) + '" r="' + (1 + r(2)) / 1.4 + '" fill="#E4DBCF" opacity="' + (.25 + r(5) / 10) + '"/>');
-  s.push('<circle cx="' + mx + '" cy="' + my + '" r="90" fill="url(#c)"/><circle cx="' + mx + '" cy="' + my + '" r="26" fill="#FAF6F1" opacity=".92"/>');
-  function ridge(y0, amp, step, col) {
-  var p = 'M0 ' + H + ' L0 ' + y0;
-  for (var x = 0; x <= W; x += step) p += ' L' + x + ' ' + (y0 - r(amp));
-  s.push('<path d="' + p + ' L' + W + ' ' + H + 'Z" fill="' + col + '"/>');
+  // Geen foto: de dobberanimatie van het laadscherm, met uitleg eronder. Lottie laadt pas als dit nodig is.
+  var DOBBER = 'https://cdn.prod.website-files.com/6b09e3cd931cd9d69e9a900d/6b0c89e3c1bc69a14b96416e_stekmatch-dobber-loader.json';
+  var LOTTIE = 'https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie_light.min.js';
+  var lottieReady, dobberData;
+  function loadLottie() {
+    if (window.lottie) return Promise.resolve(window.lottie);
+    return lottieReady || (lottieReady = new Promise(function (res, rej) {
+      var sc = document.createElement('script'); sc.src = LOTTIE;
+      sc.onload = function () { res(window.lottie); }; sc.onerror = function () { lottieReady = null; sc.remove(); rej(); };
+      document.head.appendChild(sc);
+    }));
   }
-  function trees(y0, n, size, col) {
-  var p = '';
-  for (var k = 0; k < n; k++) { var x = r(W), hh = size * (.6 + r(5) / 10); p += 'M' + (x - hh * .35) + ' ' + y0 + ' Q' + x + ' ' + (y0 - hh * 1.6) + ' ' + (x + hh * .35) + ' ' + y0 + 'Z'; }
-  s.push('<path d="' + p + '" fill="' + col + '"/>');
-  }
-  function glints(x0, y0, y1, wd) {
-  for (var y = y0; y < y1; y += 14 + r(10)) { var l = wd * (.3 + r(7) / 10) * (1 + (y - y0) / (y1 - y0)); s.push('<rect x="' + (x0 - l / 2 + r(20) - 10) + '" y="' + y + '" width="' + l + '" height="2" rx="1" fill="#E4DBCF" opacity="' + (.18 + r(3) / 10) + '"/>'); }
-  }
-  // achtergrond: heuvels en boomrand
-  ridge(Y - 40, 40, 70, '#2A251F');
-  ridge(Y - 6, 18, 24, '#1F1B17');
-  if (t === 'rivier' || t === 'kanaal') {
-  var vx = W / 2 + (r(160) - 80);
-  s.push('<rect y="' + Y + '" width="' + W + '" height="' + (H - Y) + '" fill="#211D18"/>');
-  if (t === 'kanaal') {
-  var wp = 'M' + (vx - 6) + ' ' + Y + ' L' + (vx + 6) + ' ' + Y + ' L' + (W * .82) + ' ' + H + ' L' + (W * .18) + ' ' + H + 'Z';
-  s.push('<clipPath id="w"><path d="' + wp + '"/></clipPath><path d="' + wp + '" fill="url(#b)"/>');
-  s.push('<path d="M' + (vx + 6) + ' ' + Y + ' L' + (vx + 14) + ' ' + Y + ' L' + W + ' ' + (H - 20) + ' L' + W + ' ' + H + ' L' + (W * .82) + ' ' + H + 'Z" fill="#5A4F42" opacity=".55"/>');
-  for (i = 0; i < 9; i++) { var f = Math.pow(i / 8, 1.6), px = vx - 20 - f * (W * .42), py = Y + f * (H - Y) * .78, ph = 22 + f * 300; s.push('<ellipse cx="' + px + '" cy="' + (py - ph / 2) + '" rx="' + (4 + f * 34) + '" ry="' + ph / 2 + '" fill="#15120F"/>'); }
-  s.push('<g clip-path="url(#w)">'); glints(vx + (mx - vx) * .3, Y + 20, H - 40, 90); s.push('</g>');
-  } else {
-  var c1 = r(2) ? 1 : -1;
-  var rp = 'M' + (vx - 4) + ' ' + Y + ' C' + (vx + c1 * 220) + ' ' + (Y + 90) + ' ' + (vx - c1 * 320) + ' ' + (Y + 220) + ' ' + (W * .08) + ' ' + H + ' L' + (W * .95) + ' ' + H + ' C' + (vx - c1 * 120) + ' ' + (Y + 240) + ' ' + (vx + c1 * 300) + ' ' + (Y + 100) + ' ' + (vx + 6) + ' ' + Y + 'Z';
-  s.push('<clipPath id="w"><path d="' + rp + '"/></clipPath><path d="' + rp + '" fill="url(#b)"/>');
-  trees(Y + 4, 14, 40, '#15120F');
-  s.push('<g clip-path="url(#w)">'); glints(W / 2, Y + 30, H - 30, 520); s.push('</g>');
-  }
-  } else {
-  s.push('<rect y="' + Y + '" width="' + W + '" height="' + (H - Y) + '" fill="url(#b)"/>');
-  if (t === 'kleine-plassen') {
-  trees(Y + 8, 10, 70, '#15120F');
-  s.push('<path d="M0 ' + (Y - 30) + ' Q120 ' + (Y + 40) + ' 160 ' + H + ' L0 ' + H + 'Z M' + W + ' ' + (Y - 50) + ' Q' + (W - 150) + ' ' + (Y + 60) + ' ' + (W - 190) + ' ' + H + ' L' + W + ' ' + H + 'Z" fill="#15120F"/>');
-  } else if (t !== 'groot-water') trees(Y + 3, 18, 26, '#1A1612');
-  glints(mx, Y + 14, H - 70, t === 'kleine-plassen' ? 70 : 120);
-  }
-  // voorgrond: oever met riet, tentje en hengels
-  var bx = flip ? W - 230 : 60, by = H - 54;
-  s.push('<path d="M0 ' + H + ' L0 ' + (H - 70) + ' Q' + W * .25 + ' ' + (H - 95) + ' ' + W * .5 + ' ' + (H - 62) + ' T' + W + ' ' + (H - 80) + ' L' + W + ' ' + H + 'Z" fill="#110F0C"/>');
-  var reed = '';
-  for (i = 0; i < 22; i++) { var rx = flip ? r(W * .45) : W * .55 + r(W * .45), rh = 30 + r(50); reed += 'M' + rx + ' ' + (H - 60) + ' q' + (r(10) - 5) + ' ' + (-rh / 2) + ' ' + (r(16) - 8) + ' ' + (-rh); }
-  s.push('<path d="' + reed + '" stroke="#110F0C" stroke-width="3" fill="none" stroke-linecap="round"/>');
-  s.push('<ellipse cx="' + (bx + 70) + '" cy="' + (by - 10) + '" rx="130" ry="60" fill="url(#d)"/>');
-  s.push('<path d="M' + bx + ' ' + by + ' Q' + (bx + 70) + ' ' + (by - 95) + ' ' + (bx + 140) + ' ' + by + 'Z" fill="#1D1A16"/>');
-  s.push('<path d="M' + (bx + 52) + ' ' + by + ' Q' + (bx + 70) + ' ' + (by - 40) + ' ' + (bx + 88) + ' ' + by + 'Z" fill="#E0603A" opacity=".85"/>');
-  var rx0 = flip ? bx - 40 : bx + 180;
-  for (i = 0; i < 2; i++) {
-  var x0 = rx0 + i * 34;
-  s.push('<path d="M' + x0 + ' ' + (by + 6) + ' L' + (x0 + 70) + ' ' + (by - 120) + '" stroke="#110F0C" stroke-width="3"/><path d="M' + (x0 + 70) + ' ' + (by - 120) + ' L' + (x0 + 210) + ' ' + (by - 60 - r(30)) + '" stroke="#ACA79E" stroke-width=".8" opacity=".35"/><circle cx="' + (x0 + 46) + '" cy="' + (by - 76) + '" r="3.2" fill="#E0603A"/>');
-  }
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid slice">' + s.join('') + '</svg>';
+  function noPhoto() {
+    if (!document.getElementById('sm-nofoto-css')) {
+      var st = document.createElement('style'); st.id = 'sm-nofoto-css';
+      st.textContent = '.sm-nofoto{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px;background:#2B2520;container-type:size}' +
+        '.sm-nofoto-anim{width:min(70cqw,75cqh);aspect-ratio:700/520;flex:none}' +
+        '.sm-nofoto p{margin:0;max-width:24ch;text-align:center;font-size:clamp(12px,3.6cqw,18px);font-weight:700;line-height:1.35;color:#F2ECE3}';
+      document.head.appendChild(st);
+    }
+    var box = document.createElement('div'); box.className = 'sm-nofoto';
+    box.innerHTML = '<div class="sm-nofoto-anim" aria-hidden="true"></div><p>Er kwamen geen foto\u2019s naar boven</p>';
+    var data = dobberData || (dobberData = fetch(DOBBER).then(function (r) { if (!r.ok) throw r.status; return r.json(); }));
+    Promise.all([loadLottie(), data]).then(function (r) {
+      var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, loops = 0;
+      var an = r[0].loadAnimation({ container: box.firstChild, renderer: 'svg', loop: !still, autoplay: !still, animationData: JSON.parse(JSON.stringify(r[1])), rendererSettings: { viewBoxSize: '0 0 700 520' } });
+      if (still) an.goToAndStop(0, true);
+      // Na twee rondes (ruim 4 s) stil: bewegend beeld zonder pauzeknop blijft zo onder de 5 s (WCAG 2.2.2).
+      an.addEventListener('loopComplete', function () { if (++loops >= 2) an.goToAndStop(0, true); });
+    }).catch(function () { dobberData = null; });
+    return box;
   }
   function getPhotos(w) {
   if (photoCache[w.id]) return photoCache[w.id];
@@ -250,7 +212,7 @@
   ]).then(function (r) { return r[0].concat(r[1]); })).then(function (list) {
   if (w.exact && inFrance(w)) { if (own.length) list = list.concat([aerial(w)]); else list = [aerial(w)].concat(list); }
   var seen = {}; list = list.filter(function (x) { if (seen[x.src]) return false; seen[x.src] = 1; return true; }).slice(0, 6);
-  if (!list.length) list = [{ src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sfeerbeeld(w)), link: '', author: '', license: '', sfeer: true }];
+  if (!list.length) list = [{ src: '', link: '', author: '', license: '', sfeer: true }];
   return list;
   });
   return photoCache[w.id];
@@ -330,6 +292,8 @@
   '<div><p class="sm-lbl">Nachtvissen</p><p>' + (w.nacht ? esc(monthsText(w.maanden)) : 'Niet toegestaan, alleen overdag') + (seasonText(w) ? '<br>' + esc(seasonText(w)) : '') + (w.regels ? ' — ' + esc(w.regels) : '') + '</p></div>' +
   '<div><p class="sm-lbl">Boten en motoren</p><p>Rubberboot: ' + yesNo(w.rubberboot) + '<br>Voerboot: ' + yesNo(w.voerboot) + '<br>Elektromotor: ' + yesNo(w.elektromotor) + '<br>Benzinemotor: ' + yesNo(w.verbrandingsmotor) + '</p></div>' +
   '<div><p class="sm-lbl">Bron</p><p>' + esc(w.bron || '–') + '</p></div>' +
+  (w.approx ? '<p><strong>Ligging bij benadering.</strong> Controleer de plek voor je vertrekt.</p>' : '') +
+  (w.exact ? '<a href="mailto:info@stekmatch.nl?subject=' + encodeURIComponent('Plek klopt niet: ' + w.naam + ' (' + w.id + ')') + '" style="font-weight:600">Klopt deze plek niet? Mail ons</a>' : '') +
   '<p style="font-size:13px">Regels veranderen jaarlijks. Check altijd het actuele arrêté préfectoral en de borden ter plaatse.</p>' +
   (w.federatie ? '<a href="' + esc(w.federatie) + '" target="_blank" rel="noopener" style="font-weight:600">Lees meer op federatie ↗</a>' : '') +
   '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(w.lat + ',' + w.lng) + '" target="_blank" rel="noopener" style="font-weight:600">Bekijk op de kaart ↗</a>');
@@ -405,19 +369,19 @@
   for (var k = 0; k < nodes.length; k++) nodes[k].classList.toggle('is-on', k === cur);
   for (var d = 0; d < dots.children.length; d++) dots.children[d].classList.toggle('is-on', d === cur);
   var ph = list[cur];
-  if (ph.aerial || ph.author || ph.license) { credit.hidden = false; credit.textContent = ph.aerial ? 'Luchtfoto © IGN' : 'Foto: ' + [ph.author, ph.license].filter(Boolean).join(' · '); credit.href = ph.link; }
-  else if (ph.sfeer) { credit.hidden = false; credit.textContent = 'Illustratie · nog geen foto'; credit.removeAttribute('href'); }
-  else credit.hidden = true;
+  if (ph.aerial || ph.author || ph.license) { credit.hidden = false; credit.textContent = ph.aerial ? 'Luchtfoto © IGN' + (w.approx ? ' · ligging bij benadering' : '') : 'Foto: ' + [ph.author, ph.license].filter(Boolean).join(' · '); credit.href = ph.link; }
+    else credit.hidden = true;
   }
   card.querySelector('.sm-nav.prev').addEventListener('click', function (e) { e.stopPropagation(); show(cur - 1); });
   card.querySelector('.sm-nav.next').addEventListener('click', function (e) { e.stopPropagation(); show(cur + 1); });
   getPhotos(w).then(function (ph) {
   if (!card.isConnected) return;
   ph.forEach(function (p, i) {
+  if (p.sfeer) { var nf = noPhoto(); nf.classList.add('sm-img'); imgs.appendChild(nf); list.push(p); return; }
   var im = document.createElement('img');
   im.className = 'sm-img'; im.alt = i === 0 ? 'Foto van ' + w.naam : ''; im.draggable = false; im.decoding = 'async';
   im.loading = i === 0 ? 'eager' : 'lazy';
-  im.onerror = function () { if (p.aerial && !im.dataset.retry) { im.dataset.retry = 1; setTimeout(function () { im.src = p.src + '&retry=1'; }, 1500); return; } var idx = list.indexOf(p); if (idx > -1) { list.splice(idx, 1); im.remove(); if (dots.children[idx]) dots.children[idx].remove(); box.classList.toggle('has-many', list.length > 1); show(Math.min(cur, list.length - 1)); } };
+  im.onerror = function () { if (p.aerial && !im.dataset.retry) { im.dataset.retry = 1; setTimeout(function () { im.src = p.src + '&retry=1'; }, 1500); return; } var idx = list.indexOf(p); if (idx > -1) { list.splice(idx, 1); im.remove(); if (dots.children[idx]) dots.children[idx].remove(); box.classList.toggle('has-many', list.length > 1); if (!list.length) { var f = noPhoto(); f.classList.add('sm-img'); imgs.appendChild(f); list.push({ sfeer: true }); cur = 0; credit.hidden = true; } show(Math.max(0, Math.min(cur, list.length - 1))); } };
   im.src = p.src;
   imgs.appendChild(im); list.push(p);
   if (ph.length > 1) dots.appendChild(document.createElement('i'));
@@ -425,7 +389,7 @@
   box.classList.toggle('has-many', list.length > 1);
   show(0);
   });
-  var nxt = state.deck[state.idx + 1]; if (nxt) getPhotos(nxt).then(function (l) { if (l[0]) { var pre = new Image(); pre.src = l[0].src; } });
+  var nxt = state.deck[state.idx + 1]; if (nxt) getPhotos(nxt).then(function (l) { if (l[0] && l[0].src) { var pre = new Image(); pre.src = l[0].src; } });
   }
   function decide(kind) {
   var w = state.deck[state.idx]; if (!w || state.busy) return;
@@ -520,7 +484,7 @@
   wrap.appendChild(el('p', 'sm-note', 'Regels veranderen jaarlijks. Check altijd het actuele arrêté préfectoral van het departement en de borden ter plaatse.'));
   root.appendChild(wrap);
   }
-  window.SMX = { state: state, getPhotos: getPhotos, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, nightShort: nightShort, seasonText: seasonText, TYPE_LABEL: TYPE_LABEL, renderSaved: renderSaved, saveJSON: saveJSON, openDetail: openDetail };
+  window.SMX = { state: state, getPhotos: getPhotos, noPhoto: noPhoto, IC: IC, esc: esc, fmt: fmt, topo: topo, monthsText: monthsText, nightShort: nightShort, seasonText: seasonText, TYPE_LABEL: TYPE_LABEL, renderSaved: renderSaved, saveJSON: saveJSON, openDetail: openDetail };
   function fail(msg) { root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><h2 class="sm-h1" style="font-size:26px">Even geduld</h2><p>' + esc(msg) + '</p></div></div>'; }
   root.innerHTML = '<div class="sm-wrap"><div class="sm-empty"><p>Wateren laden…</p></div></div>';
   if (!SHEET_CSV_URL) { fail('De lijst met wateren is nog niet gekoppeld.'); return; }
