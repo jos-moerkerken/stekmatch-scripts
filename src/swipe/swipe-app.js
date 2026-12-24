@@ -116,7 +116,7 @@
   function saveJSON() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(function () {
-  state.json.stekmatch = { saved: state.saved, seen: state.seen };
+  state.json.stekmatch = Object.assign({}, state.json.stekmatch, { saved: state.saved, seen: state.seen });
   ms().updateMemberJSON({ json: state.json }).catch(function () { toast('Opslaan lukte niet'); });
   }, 400);
   }
@@ -282,7 +282,7 @@
   }
   function openDetail(w) {
   var s = el('div', 'sm-sheet');
-  s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-label', w.naam);
+  s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.setAttribute('aria-label', w.naam); s.setAttribute('data-id', w.id);
   var inner = el('div', 'sm-sheet-in',
   '<h3>' + esc(w.naam) + '</h3>' +
   '<p>' + esc(w.dep) + ' (' + esc(w.nr) + ') · ' + esc(TYPE_LABEL[w.type] || w.type) + (w.ha != null ? ' · ' + fmt(w.ha) + ' ha' : '') + (w.km != null ? ' · ≈ ' + Math.round(w.km) + ' km rijden' : '') + '</p>' +
@@ -514,5 +514,243 @@
   })();
   } catch (e) {
     console.error('[StekMatch] Swipe-app (vind een stek, bewaard, onboarding)', e);
+  }
+})();
+
+/*
+ * Kennis delen (24-12-2026): "Geweest", opt-in, tips en een vraag stellen aan een lid dat er was.
+ * Staat alleen aan op staging (*.webflow.io) tot LIVE = true.
+ * Het contactdeel verschijnt pas als CONTACT_API is ingevuld (zie server/README.md).
+ * Voorbeeld zonder server: op staging ?sm-contact=demo achter de URL (verstuurt niets).
+ */
+(function () {
+  try {
+  var LIVE = false;
+  var CONTACT_API = window.SM_CONTACT_API || '';
+  var STAGING = /\.webflow\.io$/.test(location.hostname);
+  var DEMO = STAGING && /[?&]sm-contact=demo/.test(location.search);
+  if (!LIVE && !STAGING) return;
+  var root = document.querySelector('[data-sm-app="swipe"],[data-sm-app="bewaard"]');
+  if (!root || !window.SMX) return;
+  var MODE = root.getAttribute('data-sm-app');
+  var CONTACT = DEMO || !!CONTACT_API;
+  var X = window.SMX, esc = X.esc;
+  var TIPS = { voerboot: 'Voerboot handig', bereikbaar: 'Makkelijk te bereiken', parkeren: 'Parkeren bij het water', rustig: 'Rustig', druk: 'Druk', obstakels: 'Veel obstakels' };
+  var VRAGEN = ['Toegang en parkeren', 'Nachtvissen', 'Voerboot', 'Drukte', 'Bodem en obstakels'];
+  var beschikbaar = {}, tips = {}, listOpen = false;
+
+  function data() {
+    var k = X.state.json.kennis || (X.state.json.kennis = {});
+    if (!k.geweest) k.geweest = {};
+    if (!k.tips) k.tips = {};
+    return k;
+  }
+  function water(id) { return X.state.waters.filter(function (w) { return w.id === id; })[0]; }
+  function save() { X.saveJSON(); paint(); }
+
+  var css = document.createElement('style');
+  css.textContent =
+    '.sm-k{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}' +
+    '.sm-k[aria-pressed=true]{background:#FAF6F1;border-color:#302D28;color:#302D28}' +
+    '.sm-k.is-primary{background:#BD3F12;border-color:#BD3F12;color:#FAF6F1}' +
+    '.sm-k:disabled{opacity:.6;cursor:default}' +
+    '.sm-k:focus-visible,.sm-kbox input:focus-visible,.sm-kdlg textarea:focus-visible,.sm-klink:focus-visible{outline:2px solid currentColor;outline-offset:2px}' +
+    '.sm-app .sm-tile2 .sm-k{color:#302D28;min-height:38px;font-size:13px}.sm-app .sm-tile2 .sm-k[aria-pressed=true]{background:#302D28;color:#FAF6F1}' +
+    '.sm-ktips{display:flex;flex-direction:column;gap:8px}.sm-ktips:empty{display:none}' +
+    '.sm-krow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
+    '.sm-ksheet{display:flex;flex-direction:column;gap:12px;background:rgba(48,45,40,.05);border-radius:16px;padding:14px 16px;color:#302D28;text-align:left}' +
+    '.sm-ksheet p{margin:0;font-size:14px;line-height:1.5}' +
+    '.sm-kbox{border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;color:var(--cream)}' +
+    '.sm-kbox h2{margin:0;font-size:18px;font-weight:800;color:var(--cream)}.sm-kbox p{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}' +
+    '.sm-kbox label{display:flex;gap:10px;align-items:center;font-size:14px;min-height:32px;cursor:pointer}.sm-kbox input{width:20px;height:20px;accent-color:#BD3F12}' +
+    '.sm-klink{align-self:flex-start;background:none;border:0;padding:4px 0;color:inherit;font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;min-height:28px}' +
+    '.sm-kdlg{border:0;border-radius:24px;padding:0;width:min(480px,calc(100vw - 24px));max-height:92vh;background:#FAF6F1;color:#302D28;font-family:inherit}' +
+    '.sm-kdlg::backdrop{background:rgba(15,13,11,.55)}' +
+    '.sm-kin{display:flex;flex-direction:column;gap:14px;padding:20px}' +
+    '.sm-kin h2{margin:0;font-size:22px;font-weight:800;color:#302D28}.sm-kin p{margin:0;font-size:15px;line-height:1.5}' +
+    '.sm-kin textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #8A7F72;padding:12px;font:inherit;font-size:15px;line-height:1.5;background:#fff;color:#302D28;resize:vertical}' +
+    '.sm-kmsg:empty{display:none}.sm-kmsg{font-weight:700}';
+  document.head.appendChild(css);
+
+  // Zelfde dialoog voor opt-in en bericht; <dialog> regelt focus en Escape.
+  function dialog(title, html) {
+    var last = document.activeElement;
+    var d = document.createElement('dialog');
+    d.className = 'sm-kdlg';
+    d.setAttribute('aria-labelledby', 'sm-kt');
+    d.setAttribute('data-lenis-prevent', '');
+    d.innerHTML = '<div class="sm-kin"><h2 id="sm-kt">' + esc(title) + '</h2>' + html + '</div>';
+    document.body.appendChild(d);
+    d.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    d.addEventListener('close', function () { d.remove(); if (last && document.contains(last)) last.focus(); });
+    d.addEventListener('click', function (e) { if (e.target.closest('[data-k="sluit"]')) d.close(); });
+    d.showModal();
+    return d;
+  }
+  function optIn(title, intro, then) {
+    var d = dialog(title, '<p>' + esc(intro) + '</p><p>Het gaat alleen om wateren die jij als “Geweest” markeert. Andere leden zien je naam en e-mailadres niet. Vragen komen per mail; je adres wordt pas bekend als je antwoordt. Uitzetten of pauzeren kan altijd bij Bewaarde stekken.</p>' +
+      '<div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="meedoen">Ik doe mee</button><button type="button" class="sm-k" data-k="sluit">Niet nu</button></div>');
+    data().gevraagd = true; X.saveJSON();
+    d.querySelector('[data-k="meedoen"]').addEventListener('click', function () {
+      var k = data(); k.delen = true; k.pauze = false; save(); d.close(); if (then) then();
+    });
+  }
+
+  function toggleGeweest(id) {
+    var k = data();
+    if (k.geweest[id]) { delete k.geweest[id]; delete k.tips[id]; }
+    else k.geweest[id] = new Date().toISOString().slice(0, 7);
+    save();
+    if (k.geweest[id] && !k.delen && !k.gevraagd) optIn('Andere vissers helpen?', CONTACT ? 'Mogen andere leden je een vraag stellen over wateren waar je geweest bent?' : 'Binnenkort kunnen leden elkaar vragen stellen. Mogen ze jou benaderen over wateren waar je geweest bent?');
+  }
+
+  // ---- Vraag stellen ----
+  function api(path, body) {
+    if (DEMO) {
+      if (body) return new Promise(function (res) { setTimeout(res, 700); });
+      var ids = X.state.waters.map(function (w) { return w.id; }), demo = {};
+      if (ids[0]) demo[ids[0]] = { voerboot: 2, rustig: 1 };
+      return Promise.resolve({ ids: ids, tips: demo });
+    }
+    return Promise.resolve(window.$memberstackDom.getMemberCookie()).then(function (token) {
+      var o = { headers: { Authorization: 'Bearer ' + token } };
+      if (body) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+      return fetch(CONTACT_API + path, o);
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.fout || r.status); e.code = j.fout; throw e; } return j; });
+    });
+  }
+  var FOUT = {
+    limiet: 'Je hebt vandaag het maximum aantal vragen verstuurd. Probeer het morgen weer.',
+    al_gevraagd: 'Je hebt over dit water al een vraag gestuurd. Wacht even op antwoord.',
+    niemand: 'Op dit moment is niemand beschikbaar voor dit water.',
+    opt_in: 'Zet eerst “Vragen ontvangen” aan bij Bewaarde stekken.',
+    geen_plan: 'Vragen stellen kan met een actief lidmaatschap.'
+  };
+  function vraag(id) {
+    var w = water(id); if (!w) return;
+    var k = data();
+    if (!k.delen) { optIn('Eerst even dit', 'Vragen stellen kan als anderen jou ook iets mogen vragen.', function () { vraag(id); }); return; }
+    var naam = (X.state.member.customFields || {})['first-name'] || '';
+    var d = dialog('Vraag over ' + w.naam,
+      '<p>Deze vraag gaat per mail naar een lid dat hier geweest is. Jouw e-mailadres gaat mee, zodat diegene kan antwoorden.</p>' +
+      '<div class="sm-krow" role="group" aria-label="Onderwerp toevoegen">' + VRAGEN.map(function (v) { return '<button type="button" class="sm-k" data-k="onderwerp">' + v + '</button>'; }).join('') + '</div>' +
+      '<label for="sm-kb" style="font-weight:700">Je bericht</label>' +
+      '<textarea id="sm-kb" rows="8" maxlength="1000">Hoi,\n\nIk zag op StekMatch dat je bij ' + esc(w.naam) + ' geweest bent en ik heb hier wat vragen over:\n– \n\nAlvast bedankt!\n' + esc(naam) + '</textarea>' +
+      '<p class="sm-kmsg" role="status"></p>' +
+      '<div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="verstuur">Versturen</button><button type="button" class="sm-k" data-k="sluit">Annuleren</button></div>');
+    var t = d.querySelector('textarea'), msg = d.querySelector('.sm-kmsg'), go = d.querySelector('[data-k="verstuur"]');
+    d.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-k="onderwerp"]'); if (!b) return;
+      var regel = '– ' + b.textContent + ': ';
+      if (t.value.indexOf(regel) > -1) return;
+      t.value = t.value.indexOf('– \n') > -1 ? t.value.replace('– \n', regel + '\n') : t.value.replace('\n\nAlvast', '\n' + regel + '\n\nAlvast');
+    });
+    go.addEventListener('click', function () {
+      if (navigator.onLine === false) { msg.textContent = 'Je bent offline. Je tekst blijft staan.'; return; }
+      go.disabled = true; msg.textContent = 'Versturen…';
+      api('/vraag', { water: id, bericht: t.value }).then(function () {
+        d.querySelector('.sm-kin').innerHTML = '<h2 id="sm-kt">Verstuurd</h2><p role="status">' + (DEMO ? 'Voorbeeldmodus: er is niets verzonden.' : 'Je vraag is onderweg. Een antwoord komt in je mailbox.') + '</p><div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="sluit" autofocus>Sluiten</button></div>';
+        d.querySelector('[data-k="sluit"]').focus();
+      }).catch(function (e) {
+        go.disabled = false;
+        msg.textContent = FOUT[e.code] || 'Versturen lukte niet. Je tekst blijft staan, probeer het opnieuw.';
+      });
+    });
+  }
+
+  // ---- Weergave ----
+  function geweestBtn(id) { return '<button type="button" class="sm-k" data-act="geweest" data-k="geweest" data-id="' + esc(id) + '"></button>'; }
+  function vraagBtn(id) { return '<button type="button" class="sm-k" data-act="vraag" data-k="vraag" data-id="' + esc(id) + '" hidden>Vraag een visser die hier was</button>'; }
+  function row(id, contact) { var d = document.createElement('div'); d.className = 'sm-krow sm-kacts'; d.innerHTML = geweestBtn(id) + (contact ? vraagBtn(id) : ''); return d; }
+
+  function decorate() {
+    var card = root.querySelector('.sm-card'), w = X.state.deck[X.state.idx];
+    if (card && w && !card.querySelector('.sm-kacts')) { var f = card.querySelector('.sm-facts'); if (f) f.after(row(w.id, CONTACT)); }
+    [].forEach.call(root.querySelectorAll('.sm-tile2'), function (a) {
+      if (!a._w || a.querySelector('.sm-kacts')) return;
+      var at = a.querySelector('.sm-tile-actions'); if (at) at.before(row(a._w.id));
+    });
+    var head = root.querySelector('.sm-head');
+    if (MODE === 'bewaard' && head && !root.querySelector('.sm-kbox')) { var box = document.createElement('section'); box.className = 'sm-kbox'; box.setAttribute('aria-label', 'Kennis delen'); head.after(box); fillBox(box); }
+    paint();
+  }
+  function fillBox(box) {
+    var k = data(), ids = Object.keys(k.geweest).filter(water);
+    var focus = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
+    box.innerHTML = '<h2>Kennis delen</h2>' +
+      '<label><input type="checkbox" data-k="delen"' + (k.delen ? ' checked' : '') + '>Andere leden mogen mij een vraag stellen</label>' +
+      (k.delen ? '<label><input type="checkbox" data-k="pauze"' + (k.pauze ? ' checked' : '') + '>Even geen vragen (pauze)</label>' : '') +
+      '<p>' + (k.delen ? 'Alleen over wateren die je als “Geweest” markeert. Je e-mailadres blijft verborgen tot je antwoordt.' : 'Uit: niemand kan je benaderen, en je kunt zelf geen vragen stellen.') + '</p>' +
+      (ids.length ? '<button type="button" class="sm-klink" data-k="lijst" aria-expanded="' + listOpen + '">Geweest: ' + ids.length + (ids.length === 1 ? ' water' : ' wateren') + '</button>' +
+        (listOpen ? '<div class="sm-krow">' + ids.map(function (id) { return '<button type="button" class="sm-k" data-act="more" data-id="' + esc(id) + '">' + esc(water(id).naam) + '</button>'; }).join('') + '</div>' : '')
+        : '<p>Nog geen wateren gemarkeerd. Gebruik “Geweest” bij een water.</p>');
+    if (focus) { var f = box.querySelector('[data-k="' + focus + '"]'); if (f) f.focus(); }
+  }
+  function sheet(s) {
+    var inner = s.querySelector('.sm-sheet-in'), id = s.getAttribute('data-id');
+    if (!inner || !id || inner.querySelector('.sm-ksheet')) return;
+    var d = document.createElement('section'); d.className = 'sm-ksheet'; d.setAttribute('data-id', id);
+    d.innerHTML = '<div class="sm-krow">' + geweestBtn(id) + (CONTACT ? vraagBtn(id) : '') + '</div><div class="sm-ktips"></div>';
+    var xtra = inner.querySelector('.sm-xtra'); if (xtra) xtra.before(d); else inner.appendChild(d);
+    paint();
+  }
+  function paint() {
+    var k = data();
+    [].forEach.call(document.querySelectorAll('[data-k="geweest"]'), function (b) {
+      var on = !!k.geweest[b.getAttribute('data-id')], t = on ? '✓ Geweest' : 'Ik ben hier geweest';
+      if (b.textContent !== t) b.textContent = t;
+      b.setAttribute('aria-pressed', on);
+    });
+    [].forEach.call(document.querySelectorAll('[data-k="vraag"]'), function (b) { b.hidden = !beschikbaar[b.getAttribute('data-id')]; });
+    [].forEach.call(document.querySelectorAll('.sm-ksheet'), function (d) {
+      var id = d.getAttribute('data-id'), box = d.querySelector('.sm-ktips'), mine = k.tips[id] || [], others = tips[id] || {};
+      var seen = Object.keys(others).filter(function (t) { return TIPS[t]; }).map(function (t) { return esc(TIPS[t]) + ' (' + Number(others[t]) + '×)'; });
+      var sig = JSON.stringify([!!k.geweest[id], mine, seen]);
+      if (box._sig === sig) return;
+      box._sig = sig;
+      var focus = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-tip') : null;
+      box.innerHTML = (seen.length ? '<p><b>Tips van leden:</b> ' + seen.join(' · ') + '</p>' : '') +
+        (k.geweest[id] ? '<p>Wat viel je op? Je tips worden zonder naam getoond.</p><div class="sm-krow" role="group" aria-label="Jouw tips">' + Object.keys(TIPS).map(function (t) { return '<button type="button" class="sm-k" data-k="tip" data-tip="' + t + '" aria-pressed="' + (mine.indexOf(t) > -1) + '">' + TIPS[t] + '</button>'; }).join('') + '</div>' : '');
+      if (focus) { var f = box.querySelector('[data-tip="' + focus + '"]'); if (f) f.focus(); }
+    });
+    var kb = root.querySelector('.sm-kbox');
+    if (kb) { var sig = JSON.stringify([k.delen, k.pauze, Object.keys(k.geweest), listOpen]); if (kb._sig !== sig) { kb._sig = sig; fillBox(kb); } }
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-k]'); if (!b) return;
+    var what = b.getAttribute('data-k'), k = data();
+    if (what === 'geweest') toggleGeweest(b.getAttribute('data-id'));
+    else if (what === 'vraag') vraag(b.getAttribute('data-id'));
+    else if (what === 'lijst') { listOpen = !listOpen; paint(); }
+    else if (what === 'tip') {
+      var id = b.closest('.sm-ksheet').getAttribute('data-id'), list = k.tips[id] || [], t = b.getAttribute('data-tip');
+      k.tips[id] = list.indexOf(t) > -1 ? list.filter(function (x) { return x !== t; }) : list.concat(t);
+      save();
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var what = e.target.getAttribute && e.target.getAttribute('data-k');
+    if (what === 'delen') { data().delen = e.target.checked; data().gevraagd = true; save(); }
+    else if (what === 'pauze') { data().pauze = e.target.checked; save(); }
+  });
+
+  new MutationObserver(function () { if (X.state.waters.length) decorate(); }).observe(root, { childList: true, subtree: true });
+  var loaded = false;
+  new MutationObserver(function (ms) {
+    ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) {
+      // Even wachten: /bewaard herschikt de pop-up eerst.
+      if (n.nodeType === 1 && n.classList.contains('sm-sheet')) setTimeout(function () { sheet(n); }, 0);
+    }); });
+  }).observe(document.body, { childList: true });
+  if (CONTACT) new MutationObserver(function () {
+    if (loaded || !X.state.waters.length) return;
+    loaded = true;
+    // Lukt dit niet, dan blijven knop en tips gewoon weg.
+    api('/beschikbaar').then(function (r) { (r.ids || []).forEach(function (id) { beschikbaar[id] = true; }); tips = r.tips || {}; paint(); }).catch(function () {});
+  }).observe(root, { childList: true, subtree: true });
+  } catch (e) {
+    console.error('[StekMatch] Kennis delen', e);
   }
 })();

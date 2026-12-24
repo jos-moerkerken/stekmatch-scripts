@@ -1,0 +1,11 @@
+name = "stekmatch-contact"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+MAIL_FROM = "StekMatch <vragen@stekmatch.nl>"
+ORIGINS = "https://stekmatch.webflow.io,https://www.stekmatch.nl,https://stekmatch.nl"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "VUL-HIER-HET-KV-ID-IN"
