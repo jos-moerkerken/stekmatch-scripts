@@ -105,20 +105,51 @@
   document.addEventListener('memberstack.ready', function () { clearInterval(t); res(); });
   });
   }
+  var basis = '{}'; // kennis zoals die het laatst op de server stond
   function loadJSON() {
   return ms().getMemberJSON().then(function (r) {
   state.json = (r && r.data) || {};
   var s = state.json.stekmatch || {};
   state.saved = s.saved || []; state.seen = s.seen || [];
-  }).catch(function () { state.json = {}; });
+  basis = JSON.stringify(state.json.kennis || {});
+  }).catch(function () { state.json = {}; state.jsonFout = true; });
   }
-  var saveTimer;
-  function saveJSON() {
+  // Alleen wat op dit apparaat veranderde gaat over de verse serverversie heen,
+  // zodat een oud tabblad een ingetrokken toestemming niet terugzet.
+  function voegSamen(oud, lokaal, server) {
+  var uit = Object.assign({}, server);
+  Object.keys(Object.assign({}, oud, lokaal)).forEach(function (k) {
+  if (JSON.stringify(oud[k]) === JSON.stringify(lokaal[k])) return;
+  if (k === 'geweest' || k === 'tips' || k === 'vroeg') uit[k] = voegSamen(oud[k] || {}, lokaal[k] || {}, server[k] || {});
+  else if (lokaal[k] === undefined) delete uit[k];
+  else uit[k] = lokaal[k];
+  });
+  return uit;
+  }
+  var saveTimer, wachtrij = Promise.resolve();
+  function schrijf() {
+  return ms().getMemberJSON().then(function (r) {
+  var vers = (r && r.data) || {};
+  var lokaal = JSON.parse(JSON.stringify(state.json.kennis || {}));
+  var samen = voegSamen(JSON.parse(basis), lokaal, vers.kennis || {});
+  var json = Object.assign({}, vers, { stekmatch: Object.assign({}, vers.stekmatch, { saved: state.saved, seen: state.seen }) });
+  if (Object.keys(samen).length) json.kennis = samen;
+  return ms().updateMemberJSON({ json: json }).then(function () {
+  // Wat tijdens het opslaan nog veranderde blijft staan.
+  var nu = voegSamen(lokaal, state.json.kennis || {}, samen);
+  state.json = Object.assign({}, json, { kennis: nu });
+  basis = JSON.stringify(samen);
+  });
+  });
+  }
+  function saveJSON(direct) {
   clearTimeout(saveTimer);
+  if (state.jsonFout) { toast('Je gegevens zijn niet geladen. Vernieuw de pagina.'); return Promise.reject(new Error('niet geladen')); }
+  return new Promise(function (res, rej) {
   saveTimer = setTimeout(function () {
-  state.json.stekmatch = Object.assign({}, state.json.stekmatch, { saved: state.saved, seen: state.seen });
-  ms().updateMemberJSON({ json: state.json }).catch(function () { toast('Opslaan lukte niet'); });
-  }, 400);
+  wachtrij = wachtrij.then(schrijf).then(res, function (e) { toast('Opslaan lukte niet'); rej(e); });
+  }, direct ? 0 : 400);
+  });
   }
   function geocode(place) {
   if (!place) return Promise.resolve(null);
@@ -407,7 +438,7 @@
   }
   if (state.seen.indexOf(w.id) < 0) state.seen.push(w.id);
   if (kind === 'like' && state.saved.indexOf(w.id) < 0) { state.saved.push(w.id); toast(w.naam + ' bewaard'); }
-  saveJSON();
+  saveJSON().catch(function () {});
   setTimeout(function () { state.idx++; state.busy = false; renderSwipe(); }, 300);
   }
   function bindDrag(card, w) {
@@ -433,8 +464,8 @@
   var act = a.getAttribute('data-act');
   if (act === 'like' || act === 'nope') decide(act);
   else if (act === 'info') openDetail(state.deck[state.idx]);
-  else if (act === 'reset') { state.seen = []; saveJSON(); buildDeck(); renderSwipe(); }
-  else if (act === 'remove') { var id = a.getAttribute('data-id'); state.saved = state.saved.filter(function (x) { return x !== id; }); saveJSON(); renderSaved(); }
+  else if (act === 'reset') { state.seen = []; saveJSON().catch(function () {}); buildDeck(); renderSwipe(); }
+  else if (act === 'remove') { var id = a.getAttribute('data-id'); state.saved = state.saved.filter(function (x) { return x !== id; }); saveJSON().catch(function () {}); renderSaved(); }
   else if (act === 'more') { var w = state.waters.filter(function (x) { return x.id === a.getAttribute('data-id'); })[0]; if (w) openDetail(w); }
   else if (act === 'view') { state.view = a.getAttribute('data-view'); renderSaved(); }
   });
@@ -537,26 +568,53 @@
   var X = window.SMX, esc = X.esc;
   var TIPS = { voerboot: 'Voerboot handig', bereikbaar: 'Makkelijk te bereiken', parkeren: 'Parkeren bij het water', rustig: 'Rustig', druk: 'Druk', obstakels: 'Veel obstakels' };
   var VRAGEN = ['Toegang en parkeren', 'Nachtvissen', 'Voerboot', 'Drukte', 'Bodem en obstakels'];
-  var beschikbaar = {}, tips = {}, listOpen = false;
+  var beschikbaar = {}, tips = {}, concept = {}, listOpen = false;
+  var WACHT = 14 * 864e5;
 
   function data() {
     var k = X.state.json.kennis || (X.state.json.kennis = {});
     if (!k.geweest) k.geweest = {};
     if (!k.tips) k.tips = {};
+    if (!k.vroeg) k.vroeg = {};
     return k;
   }
   function water(id) { return X.state.waters.filter(function (w) { return w.id === id; })[0]; }
-  function save() { X.saveJSON(); paint(); }
+  // Blijvende melding bij mislukt opslaan, met opnieuw proberen.
+  var balk;
+  function save(direct) {
+    paint();
+    return X.saveJSON(direct).then(function () { if (balk) balk.hidden = true; paint(); return true; }, function () {
+      if (!balk) {
+        balk = document.createElement('div'); balk.className = 'sm-kfout'; balk.setAttribute('role', 'status');
+        balk.innerHTML = '<span>Opslaan lukte niet.</span><button type="button" class="sm-k" data-k="opnieuw">Opnieuw proberen</button>';
+        document.body.appendChild(balk);
+      }
+      balk.hidden = false; return false;
+    });
+  }
+  // Toestemming wijzigen: direct opslaan, en bij een fout terugzetten.
+  function zet(velden) {
+    var k = data(), oud = {};
+    Object.keys(velden).forEach(function (n) { oud[n] = k[n]; k[n] = velden[n]; });
+    return save(true).then(function (ok) {
+      if (!ok) { var nu = data(); Object.keys(oud).forEach(function (n) { nu[n] = oud[n]; }); paint(); }
+      return ok;
+    });
+  }
 
   var css = document.createElement('style');
   css.textContent =
     '.sm-k{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}' +
     '.sm-k[aria-pressed=true]{background:#FAF6F1;border-color:#302D28;color:#302D28}' +
     '.sm-k.is-primary{background:#BD3F12;border-color:#BD3F12;color:#FAF6F1}' +
-    '.sm-k:disabled{opacity:.6;cursor:default}' +
-    '.sm-k:focus-visible,.sm-kbox input:focus-visible,.sm-kdlg textarea:focus-visible,.sm-klink:focus-visible{outline:2px solid currentColor;outline-offset:2px}' +
+    '.sm-k:focus-visible,.sm-kbox input:focus-visible,.sm-klink:focus-visible{outline:2px solid #FAF6F1;outline-offset:2px}' +
+    '.sm-kdlg .sm-k:focus-visible,.sm-kdlg textarea:focus-visible,.sm-ksheet .sm-k:focus-visible,.sm-app .sm-tile2 .sm-k:focus-visible{outline:2px solid #302D28;outline-offset:2px}' +
+    '.sm-k[aria-disabled=true]{opacity:.6;cursor:default}' +
+    '.sm-ksheet .sm-k[aria-pressed=true]{background:#302D28;color:#FAF6F1}' +
+    '.sm-kfout{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;display:flex;gap:12px;align-items:center;padding:10px 16px;border-radius:999px;background:#302D28;color:#FAF6F1;font-size:14px;white-space:nowrap}.sm-kfout[hidden]{display:none}' +
     '.sm-app .sm-tile2 .sm-k{color:#302D28;min-height:38px;font-size:13px}.sm-app .sm-tile2 .sm-k[aria-pressed=true]{background:#302D28;color:#FAF6F1}' +
     '.sm-ktips{display:flex;flex-direction:column;gap:8px}.sm-ktips:empty{display:none}' +
+    '.sm-kmeld{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:100%}.sm-kmeld[hidden]{display:none}.sm-kmeld p{margin:0;font-size:14px;line-height:1.45}' +
     '.sm-krow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
     '.sm-ksheet{display:flex;flex-direction:column;gap:12px;background:rgba(48,45,40,.05);border-radius:16px;padding:14px 16px;color:#302D28;text-align:left}' +
     '.sm-ksheet p{margin:0;font-size:14px;line-height:1.5}' +
@@ -588,20 +646,20 @@
     return d;
   }
   function optIn(title, intro, then) {
-    var d = dialog(title, '<p>' + esc(intro) + '</p><p>Het gaat alleen om wateren die jij als “Geweest” markeert. Andere leden zien je naam en e-mailadres niet. Vragen komen per mail; je adres wordt pas bekend als je antwoordt. Uitzetten of pauzeren kan altijd bij Bewaarde stekken.</p>' +
+    var d = dialog(title, '<p>' + esc(intro) + '</p><p>Het gaat alleen om wateren die jij aanklikt met “Ik heb hier gevist”. Vragen komen per mail. De vrager ziet je adres pas als je antwoordt (ook bij een automatisch antwoord). Stel je zelf een vraag, dan gaat jouw adres wel mee. Uitzetten of pauzeren kan altijd bij Bewaarde stekken.</p>' +
       '<div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="meedoen">Ik doe mee</button><button type="button" class="sm-k" data-k="sluit">Niet nu</button></div>');
-    data().gevraagd = true; X.saveJSON();
+    data().gevraagd = true; save();
     d.querySelector('[data-k="meedoen"]').addEventListener('click', function () {
-      var k = data(); k.delen = true; k.pauze = false; save(); d.close(); if (then) then();
+      zet({ delen: true, pauze: false, delenSinds: new Date().toISOString() }).then(function (ok) { d.close(); if (ok && then) then(); });
     });
   }
 
   function toggleGeweest(id) {
     var k = data();
-    if (k.geweest[id]) { delete k.geweest[id]; delete k.tips[id]; }
+    if (k.geweest[id]) delete k.geweest[id]; // tips blijven bewaard, maar tellen niet mee
     else k.geweest[id] = new Date().toISOString().slice(0, 7);
     save();
-    if (k.geweest[id] && !k.delen && !k.gevraagd) optIn('Andere vissers helpen?', CONTACT ? 'Mogen andere leden je een vraag stellen over wateren waar je geweest bent?' : 'Binnenkort kunnen leden elkaar vragen stellen. Mogen ze jou benaderen over wateren waar je geweest bent?');
+    if (k.geweest[id] && !k.delen && !k.gevraagd) optIn('Andere vissers helpen?', CONTACT ? 'Mogen andere leden je een vraag stellen over wateren waar je gevist hebt?' : 'Binnenkort kunnen leden elkaar vragen stellen. Mogen ze jou benaderen over wateren waar je gevist hebt?');
   }
 
   // ---- Vraag stellen ----
@@ -614,6 +672,7 @@
     }
     return Promise.resolve(window.$memberstackDom.getMemberCookie()).then(function (token) {
       var o = { headers: { Authorization: 'Bearer ' + token } };
+      if (window.AbortSignal && AbortSignal.timeout) o.signal = AbortSignal.timeout(15000);
       if (body) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
       return fetch(CONTACT_API + path, o);
     }).then(function (r) {
@@ -624,22 +683,37 @@
     limiet: 'Je hebt vandaag het maximum aantal vragen verstuurd. Probeer het morgen weer.',
     al_gevraagd: 'Je hebt over dit water al een vraag gestuurd. Wacht even op antwoord.',
     niemand: 'Op dit moment is niemand beschikbaar voor dit water.',
-    opt_in: 'Zet eerst “Vragen ontvangen” aan bij Bewaarde stekken.',
+    opt_in: 'Zet eerst “Andere leden mogen mij een vraag stellen” aan bij Bewaarde stekken.',
+    pauze: 'Je staat op pauze. Zet de pauze uit om zelf een vraag te stellen.',
+    leeg: 'Schrijf eerst je vraag.',
+    link: 'Links en e-mailadressen kunnen niet in een vraag. Haal ze weg.',
+    login: 'Je bent niet meer ingelogd. Log opnieuw in.',
+    water: 'Dit water is niet meer beschikbaar.',
+    niet_geverifieerd: 'Bevestig eerst je e-mailadres.',
+    geblokkeerd: 'Vragen stellen is voor jouw account uitgezet. Mail info@stekmatch.nl.',
     geen_plan: 'Vragen stellen kan met een actief lidmaatschap.'
   };
   function vraag(id) {
     var w = water(id); if (!w) return;
     var k = data();
     if (!k.delen) { optIn('Eerst even dit', 'Vragen stellen kan als anderen jou ook iets mogen vragen.', function () { vraag(id); }); return; }
+    if (k.pauze) {
+      var p = dialog('Je staat op pauze', '<p>Zolang je zelf geen vragen ontvangt, kun je er ook geen stellen.</p><div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="hervat">Pauze uitzetten</button><button type="button" class="sm-k" data-k="sluit">Niet nu</button></div>');
+      p.querySelector('[data-k="hervat"]').addEventListener('click', function () { zet({ pauze: false }).then(function (ok) { p.close(); if (ok) vraag(id); }); });
+      return;
+    }
     var naam = (X.state.member.customFields || {})['first-name'] || '';
+    var sjabloon = 'Hoi,\n\nIk zag op StekMatch dat je bij ' + w.naam + ' gevist hebt en ik heb hier wat vragen over:\n– \n\nAlvast bedankt!\n' + naam;
     var d = dialog('Vraag over ' + w.naam,
-      '<p>Deze vraag gaat per mail naar een lid dat hier geweest is. Jouw e-mailadres gaat mee, zodat diegene kan antwoorden.</p>' +
+      '<p>Deze vraag gaat per mail naar een lid dat hier gevist heeft. Jouw e-mailadres gaat mee, zodat diegene kan antwoorden.</p>' +
       '<div class="sm-krow" role="group" aria-label="Onderwerp toevoegen">' + VRAGEN.map(function (v) { return '<button type="button" class="sm-k" data-k="onderwerp">' + v + '</button>'; }).join('') + '</div>' +
       '<label for="sm-kb" style="font-weight:700">Je bericht</label>' +
-      '<textarea id="sm-kb" rows="8" maxlength="1000">Hoi,\n\nIk zag op StekMatch dat je bij ' + esc(w.naam) + ' geweest bent en ik heb hier wat vragen over:\n– \n\nAlvast bedankt!\n' + esc(naam) + '</textarea>' +
+      '<textarea id="sm-kb" rows="8" maxlength="1000">' + esc(concept[id] || sjabloon) + '</textarea>' +
       '<p class="sm-kmsg" role="status"></p>' +
       '<div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="verstuur">Versturen</button><button type="button" class="sm-k" data-k="sluit">Annuleren</button></div>');
     var t = d.querySelector('textarea'), msg = d.querySelector('.sm-kmsg'), go = d.querySelector('[data-k="verstuur"]');
+    t.addEventListener('input', function () { if (msg.textContent === FOUT.leeg) msg.textContent = ''; });
+    d.addEventListener('close', function () { if (t.isConnected || concept[id] !== undefined) concept[id] = t.value; });
     d.addEventListener('click', function (e) {
       var b = e.target.closest('[data-k="onderwerp"]'); if (!b) return;
       var regel = '– ' + b.textContent + ': ';
@@ -647,13 +721,21 @@
       t.value = t.value.indexOf('– \n') > -1 ? t.value.replace('– \n', regel + '\n') : t.value.replace('\n\nAlvast', '\n' + regel + '\n\nAlvast');
     });
     go.addEventListener('click', function () {
+      if (go.getAttribute('aria-disabled') === 'true') return;
+      // Eigen tekst: alles wat niet uit het sjabloon of een leeg onderwerp komt.
+      var vast = sjabloon.split('\n');
+      var eigen = t.value.split('\n').filter(function (r) { return vast.indexOf(r) < 0; }).join(' ').replace(new RegExp('– (' + VRAGEN.join('|') + '):', 'g'), '').replace(/–/g, '').trim();
+      if (eigen.length < 3) { msg.textContent = FOUT.leeg; t.focus(); return; }
       if (navigator.onLine === false) { msg.textContent = 'Je bent offline. Je tekst blijft staan.'; return; }
-      go.disabled = true; msg.textContent = 'Versturen…';
+      go.setAttribute('aria-disabled', 'true'); msg.textContent = 'Versturen…';
       api('/vraag', { water: id, bericht: t.value }).then(function () {
+        delete concept[id];
+        data().vroeg[id] = new Date().toISOString(); save();
         d.querySelector('.sm-kin').innerHTML = '<h2 id="sm-kt">Verstuurd</h2><p role="status">' + (DEMO ? 'Voorbeeldmodus: er is niets verzonden.' : 'Je vraag is onderweg. Een antwoord komt in je mailbox.') + '</p><div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="sluit" autofocus>Sluiten</button></div>';
         d.querySelector('[data-k="sluit"]').focus();
       }).catch(function (e) {
-        go.disabled = false;
+        go.removeAttribute('aria-disabled');
+        if (e.code === 'al_gevraagd') { data().vroeg[id] = new Date().toISOString(); save(); }
         msg.textContent = FOUT[e.code] || 'Versturen lukte niet. Je tekst blijft staan, probeer het opnieuw.';
       });
     });
@@ -661,8 +743,10 @@
 
   // ---- Weergave ----
   function geweestBtn(id) { return '<button type="button" class="sm-k" data-act="geweest" data-k="geweest" data-id="' + esc(id) + '"></button>'; }
-  function vraagBtn(id) { return '<button type="button" class="sm-k" data-act="vraag" data-k="vraag" data-id="' + esc(id) + '" hidden>Vraag een visser die hier was</button>'; }
-  function row(id, contact) { var d = document.createElement('div'); d.className = 'sm-krow sm-kacts'; d.innerHTML = geweestBtn(id) + (contact ? vraagBtn(id) : ''); return d; }
+  function vraagBtn(id) { return '<button type="button" class="sm-k" data-act="vraag" data-k="vraag" data-id="' + esc(id) + '" hidden>Stel je vraag</button>'; }
+  function kaartKnop(id) { return '<span data-meld="' + esc(id) + '" hidden>' + vraagBtn(id).replace(' hidden>', '>') + '</span>'; }
+  function melding(id) { return '<div class="sm-kmeld" data-meld="' + esc(id) + '" hidden><p>Er zijn vissers die hier gevist hebben. Heb je vragen? Stel ze aan een van hen.</p>' + vraagBtn(id).replace(' hidden>', '>') + '</div>'; }
+  function row(id, contact) { var d = document.createElement('div'); d.className = 'sm-krow sm-kacts'; d.innerHTML = geweestBtn(id) + (contact ? kaartKnop(id) : ''); return d; }
 
   function decorate() {
     var card = root.querySelector('.sm-card'), w = X.state.deck[X.state.idx];
@@ -681,28 +765,33 @@
     box.innerHTML = '<h2>Kennis delen</h2>' +
       '<label><input type="checkbox" data-k="delen"' + (k.delen ? ' checked' : '') + '>Andere leden mogen mij een vraag stellen</label>' +
       (k.delen ? '<label><input type="checkbox" data-k="pauze"' + (k.pauze ? ' checked' : '') + '>Even geen vragen (pauze)</label>' : '') +
-      '<p>' + (k.delen ? 'Alleen over wateren die je als “Geweest” markeert. Je e-mailadres blijft verborgen tot je antwoordt.' : 'Uit: niemand kan je benaderen, en je kunt zelf geen vragen stellen.') + '</p>' +
-      (ids.length ? '<button type="button" class="sm-klink" data-k="lijst" aria-expanded="' + listOpen + '">Geweest: ' + ids.length + (ids.length === 1 ? ' water' : ' wateren') + '</button>' +
+      '<p>' + (k.delen ? 'Alleen over wateren met “Ik heb hier gevist”. Je e-mailadres blijft verborgen tot je antwoordt.' : 'Uit: niemand kan je benaderen, en je kunt zelf geen vragen stellen.') + '</p>' +
+      (ids.length ? '<button type="button" class="sm-klink" data-k="lijst" aria-expanded="' + listOpen + '">Hier gevist: ' + ids.length + (ids.length === 1 ? ' water' : ' wateren') + '</button>' +
         (listOpen ? '<div class="sm-krow">' + ids.map(function (id) { return '<button type="button" class="sm-k" data-act="more" data-id="' + esc(id) + '">' + esc(water(id).naam) + '</button>'; }).join('') + '</div>' : '')
-        : '<p>Nog geen wateren gemarkeerd. Gebruik “Geweest” bij een water.</p>');
+        : '<p>Nog geen wateren. Klik bij een water op “Ik heb hier gevist”.</p>');
     if (focus) { var f = box.querySelector('[data-k="' + focus + '"]'); if (f) f.focus(); }
   }
   function sheet(s) {
     var inner = s.querySelector('.sm-sheet-in'), id = s.getAttribute('data-id');
     if (!inner || !id || inner.querySelector('.sm-ksheet')) return;
     var d = document.createElement('section'); d.className = 'sm-ksheet'; d.setAttribute('data-id', id);
-    d.innerHTML = '<div class="sm-krow">' + geweestBtn(id) + (CONTACT ? vraagBtn(id) : '') + '</div><div class="sm-ktips"></div>';
+    d.innerHTML = (CONTACT ? melding(id) : '') + '<div class="sm-krow">' + geweestBtn(id) + '</div><div class="sm-ktips"></div>';
     var xtra = inner.querySelector('.sm-xtra'); if (xtra) xtra.before(d); else inner.appendChild(d);
     paint();
   }
   function paint() {
     var k = data();
     [].forEach.call(document.querySelectorAll('[data-k="geweest"]'), function (b) {
-      var on = !!k.geweest[b.getAttribute('data-id')], t = on ? '✓ Geweest' : 'Ik ben hier geweest';
+      var on = !!k.geweest[b.getAttribute('data-id')], t = on ? '✓ Ik heb hier gevist' : 'Ik heb hier gevist';
       if (b.textContent !== t) b.textContent = t;
       b.setAttribute('aria-pressed', on);
     });
-    [].forEach.call(document.querySelectorAll('[data-k="vraag"]'), function (b) { b.hidden = !beschikbaar[b.getAttribute('data-id')]; });
+    [].forEach.call(document.querySelectorAll('[data-meld]'), function (m) { m.hidden = !beschikbaar[m.getAttribute('data-meld')]; });
+    [].forEach.call(document.querySelectorAll('[data-k="vraag"]'), function (b) {
+      var al = Date.now() - Date.parse(k.vroeg[b.getAttribute('data-id')] || 0) < WACHT, t = al ? 'Vraag verstuurd' : 'Stel je vraag';
+      if (b.textContent !== t) b.textContent = t;
+      if (al) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+    });
     [].forEach.call(document.querySelectorAll('.sm-ksheet'), function (d) {
       var id = d.getAttribute('data-id'), box = d.querySelector('.sm-ktips'), mine = k.tips[id] || [], others = tips[id] || {};
       var seen = Object.keys(others).filter(function (t) { return TIPS[t]; }).map(function (t) { return esc(TIPS[t]) + ' (' + Number(others[t]) + '×)'; });
@@ -711,7 +800,7 @@
       box._sig = sig;
       var focus = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-tip') : null;
       box.innerHTML = (seen.length ? '<p><b>Tips van leden:</b> ' + seen.join(' · ') + '</p>' : '') +
-        (k.geweest[id] ? '<p>Wat viel je op? Je tips worden zonder naam getoond.</p><div class="sm-krow" role="group" aria-label="Jouw tips">' + Object.keys(TIPS).map(function (t) { return '<button type="button" class="sm-k" data-k="tip" data-tip="' + t + '" aria-pressed="' + (mine.indexOf(t) > -1) + '">' + TIPS[t] + '</button>'; }).join('') + '</div>' : '');
+        (k.geweest[id] ? '<p>Wat viel je op? Je tips worden zonder naam getoond.</p><div class="sm-krow" role="group" aria-label="Jouw tips">' + Object.keys(TIPS).map(function (t) { return '<button type="button" class="sm-k" data-k="tip" data-tip="' + t + '" aria-pressed="' + (mine.indexOf(t) > -1) + '">' + (mine.indexOf(t) > -1 ? '✓ ' : '') + TIPS[t] + '</button>'; }).join('') + '</div>' : '');
       if (focus) { var f = box.querySelector('[data-tip="' + focus + '"]'); if (f) f.focus(); }
     });
     var kb = root.querySelector('.sm-kbox');
@@ -722,7 +811,8 @@
     var b = e.target.closest && e.target.closest('[data-k]'); if (!b) return;
     var what = b.getAttribute('data-k'), k = data();
     if (what === 'geweest') toggleGeweest(b.getAttribute('data-id'));
-    else if (what === 'vraag') vraag(b.getAttribute('data-id'));
+    else if (what === 'vraag') { if (b.getAttribute('aria-disabled') !== 'true') vraag(b.getAttribute('data-id')); }
+    else if (what === 'opnieuw') save(true);
     else if (what === 'lijst') { listOpen = !listOpen; paint(); }
     else if (what === 'tip') {
       var id = b.closest('.sm-ksheet').getAttribute('data-id'), list = k.tips[id] || [], t = b.getAttribute('data-tip');
@@ -732,8 +822,10 @@
   });
   document.addEventListener('change', function (e) {
     var what = e.target.getAttribute && e.target.getAttribute('data-k');
-    if (what === 'delen') { data().delen = e.target.checked; data().gevraagd = true; save(); }
-    else if (what === 'pauze') { data().pauze = e.target.checked; save(); }
+    var aan = e.target.checked, box = e.target.closest('.sm-kbox');
+    var terug = function (ok) { if (!ok && box) { box._sig = ''; paint(); } };
+    if (what === 'delen') zet(aan ? { delen: true, gevraagd: true, delenSinds: new Date().toISOString() } : { delen: false, gevraagd: true }).then(terug);
+    else if (what === 'pauze') zet({ pauze: aan }).then(terug);
   });
 
   new MutationObserver(function () { if (X.state.waters.length) decorate(); }).observe(root, { childList: true, subtree: true });

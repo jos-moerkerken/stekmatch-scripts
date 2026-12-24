@@ -1,13 +1,17 @@
 /*
  * StekMatch contactfunctie (Cloudflare Worker).
  * Leest "Geweest" en de opt-in uit de member-JSON en mailt een vraag zonder adressen te tonen.
- * Geheimen (nooit in de repo): MS_KEY, MAIL_KEY. Instellingen: MAIL_FROM, ORIGINS. KV-binding: KV.
+ * Geheimen (nooit in de repo): MS_KEY, MAIL_KEY. Instellingen: MAIL_FROM, ORIGINS, EIS_VERIFICATIE.
+ * Bindingen: KV (cache, log, blokkades 'blok:<memberid>') en POORT (Durable Object voor de limieten).
  */
 const MS = 'https://admin.memberstack.com';
 const SHEET = 'https://docs.google.com/spreadsheets/d/1VbS_PT6yy8WhqZC0PLIZh7SHLMIMAmqfeGNjqiCUC0U/gviz/tq?tqx=out:csv&sheet=Wateren';
 const PER_DAG = 5;            // vragen per afzender per dag
 const PER_WEEK = 3;           // vragen per ontvanger per week
 const WACHT_DAGEN = 14;       // zelfde water opnieuw vragen
+const MAX_WATEREN = 100;      // meer 'gevist' dan dit telt niet als betrouwbaar
+const LOG_DAGEN = 90;         // bewaartermijn van het verzendlog (misbruik natrekken)
+const LINK = /(https?:\/\/|www\.|[\w-]+\.(com|nl|fr|be|de|net|org|info|ru|xyz|io|link|ly)\b)/i;
 const TIPS = ['voerboot', 'bereikbaar', 'parkeren', 'rustig', 'druk', 'obstakels'];
 
 class Fout extends Error { constructor(status, code) { super(code); this.status = status; this.code = code; } }
@@ -23,7 +27,9 @@ async function ms(env, path, body) {
 }
 const actief = (m) => (m.planConnections || []).some((p) => p.status === 'ACTIVE' || p.status === 'TRIALING');
 const kennis = (m) => (m && m.json && m.json.kennis) || {};
-const benaderbaar = (m, water) => actief(m) && kennis(m).delen === true && !kennis(m).pauze && !!(kennis(m).geweest || {})[water];
+const heeft = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+const gevist = (m) => { const g = kennis(m).geweest; return g && typeof g === 'object' ? Object.keys(g) : []; };
+const benaderbaar = (m, water) => actief(m) && kennis(m).delen === true && !kennis(m).pauze && heeft(kennis(m).geweest, water) && gevist(m).length <= MAX_WATEREN;
 
 async function alleLeden(env) {
   const out = [];
@@ -41,12 +47,17 @@ async function alleLeden(env) {
 async function index(env) {
   const c = await env.KV.get('index', 'json');
   if (c) return c;
-  const wie = {}, tips = {};
+  // Member-JSON kan het lid zelf vullen: alleen bekende water-ids en tips tellen mee.
+  const bekend = await waters();
+  const wie = Object.create(null), tips = Object.create(null);
   for (const m of await alleLeden(env)) {
-    const k = kennis(m);
-    for (const water of Object.keys(k.geweest || {})) {
+    if (!actief(m)) continue;
+    const perWater = kennis(m).tips || {};
+    for (const water of gevist(m)) {
+      if (!bekend.has(water)) continue;
       if (benaderbaar(m, water)) (wie[water] = wie[water] || []).push(m.id);
-      for (const t of new Set((k.tips || {})[water] || [])) {
+      const lijst = heeft(perWater, water) && Array.isArray(perWater[water]) ? perWater[water] : [];
+      for (const t of new Set(lijst)) {
         if (!TIPS.includes(t)) continue;
         tips[water] = tips[water] || {};
         tips[water][t] = (tips[water][t] || 0) + 1;
@@ -70,45 +81,90 @@ function csvRegel(line) {
   out.push(f);
   return out;
 }
-/* De naam komt uit de Sheet, niet uit de browser: zo kan niemand eigen tekst in het onderwerp zetten. */
-async function waterNaam(id) {
+/* Namen komen uit de Sheet, niet uit de browser: zo kan niemand eigen tekst in het onderwerp zetten. */
+async function waters() {
   const r = await fetch(SHEET, { cf: { cacheTtl: 600, cacheEverything: true } });
   if (!r.ok) throw new Fout(502, 'sheet');
   const lines = (await r.text()).split(/\r?\n/);
   const head = csvRegel(lines[0]).map((h) => h.trim());
   const i = head.indexOf('id'), n = head.indexOf('naam');
+  const uit = new Map();
   for (const line of lines.slice(1)) {
     const row = csvRegel(line);
-    if ((row[i] || '').trim() === id) return row[n].trim();
+    const id = (row[i] || '').trim();
+    if (id) uit.set(id, (row[n] || '').trim());
   }
-  throw new Fout(404, 'water');
+  return uit;
 }
 
 const week = () => Math.floor(Date.now() / 6048e5);
 const dag = () => new Date().toISOString().slice(0, 10);
-const teller = async (env, key) => Number(await env.KV.get(key)) || 0;
+
+/*
+ * Alle limieten lopen via één Durable Object. Dat handelt verzoeken na elkaar af,
+ * zodat tegelijk verstuurde verzoeken de limiet niet kunnen omzeilen.
+ */
+export class Poort {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const { actie, van, water, kandidaten, aan } = await req.json();
+    const s = this.state.storage;
+    const dagKey = `dag:${van}:${dag()}`, waterKey = `vraag:${van}:${water}`;
+    return this.state.blockConcurrencyWhile(async () => {
+      const vandaag = (await s.get(dagKey)) || 0;
+      if (actie === 'vrij') {
+        await s.put(dagKey, Math.max(0, vandaag - 1));
+        await s.delete(waterKey);
+        await s.put(`ontvang:${aan}:${week()}`, Math.max(0, ((await s.get(`ontvang:${aan}:${week()}`)) || 1) - 1));
+        return Response.json({});
+      }
+      if (vandaag >= PER_DAG) return Response.json({ fout: 'limiet' });
+      if (((await s.get(waterKey)) || 0) > Date.now()) return Response.json({ fout: 'al_gevraagd' });
+      const opties = [];
+      for (const id of kandidaten) {
+        const n = (await s.get(`ontvang:${id}:${week()}`)) || 0;
+        if (n < PER_WEEK) opties.push({ id, n, r: Math.random() });
+      }
+      opties.sort((a, b) => a.n - b.n || a.r - b.r); // wie het minst gevraagd is eerst
+      if (!opties.length) return Response.json({ fout: 'niemand' });
+      await s.put(dagKey, vandaag + 1);
+      await s.put(waterKey, Date.now() + WACHT_DAGEN * 864e5);
+      await s.put(`ontvang:${opties[0].id}:${week()}`, opties[0].n + 1);
+      return Response.json({ aan: opties[0].id });
+    });
+  }
+}
+async function poort(env, data) {
+  const stub = env.POORT.get(env.POORT.idFromName('limieten'));
+  return (await stub.fetch('https://poort/', { method: 'POST', body: JSON.stringify(data) })).json();
+}
 
 async function vraag(env, ik, body) {
   const water = String(body.water || '');
   const bericht = String(body.bericht || '').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, 1000);
   if (!water || bericht.length < 10) throw new Fout(400, 'leeg');
+  if (LINK.test(bericht)) throw new Fout(400, 'link');
   if (kennis(ik).delen !== true) throw new Fout(403, 'opt_in');
-  const dagKey = `dag:${ik.id}:${dag()}`, waterKey = `vraag:${ik.id}:${water}`;
-  const vandaag = await teller(env, dagKey);
-  if (vandaag >= PER_DAG) throw new Fout(429, 'limiet');
-  if (await env.KV.get(waterKey)) throw new Fout(429, 'al_gevraagd');
-  const naam = await waterNaam(water);
+  if (kennis(ik).pauze) throw new Fout(403, 'pauze');
+  if (env.EIS_VERIFICATIE === 'ja' && !ik.verified) throw new Fout(403, 'niet_geverifieerd');
+  if (await env.KV.get('blok:' + ik.id)) throw new Fout(403, 'geblokkeerd');
+  const naam = (await waters()).get(water);
+  if (!naam) throw new Fout(404, 'water');
 
-  const ids = ((await index(env)).wie[water] || []).filter((id) => id !== ik.id);
-  const opties = [];
-  for (const id of ids) {
-    const n = await teller(env, `ontvang:${id}:${week()}`);
-    if (n < PER_WEEK) opties.push({ id, n, r: Math.random() });
-  }
-  opties.sort((a, b) => a.n - b.n || a.r - b.r); // wie het minst gevraagd is eerst
-  for (const o of opties.slice(0, 5)) {
-    const m = (await ms(env, '/members/' + encodeURIComponent(o.id))).data;
-    if (!m || !benaderbaar(m, water)) continue; // intussen uitgezet
+  const wie = (await index(env)).wie;
+  let kandidaten = (heeft(wie, water) ? wie[water] : []).filter((id) => id !== ik.id);
+  for (let poging = 0; poging < 5; poging++) {
+    const p = await poort(env, { actie: 'reserveer', van: ik.id, water, kandidaten });
+    if (p.fout) throw new Fout(p.fout === 'niemand' ? 404 : 429, p.fout);
+    const vrij = () => poort(env, { actie: 'vrij', van: ik.id, water, aan: p.aan });
+    let m;
+    try { m = (await ms(env, '/members/' + encodeURIComponent(p.aan))).data; } catch (e) { await vrij(); throw e; }
+    if (!m || !benaderbaar(m, water) || await env.KV.get('blok:' + m.id)) { // intussen uitgezet
+      await vrij();
+      kandidaten = kandidaten.filter((id) => id !== p.aan);
+      continue;
+    }
+    const ref = crypto.randomUUID().slice(0, 8);
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + env.MAIL_KEY, 'Content-Type': 'application/json' },
@@ -117,13 +173,12 @@ async function vraag(env, ik, body) {
         to: [m.auth.email],
         reply_to: ik.auth.email,
         subject: `Vraag over ${naam} via StekMatch`,
-        text: `Een StekMatch-lid heeft een vraag over ${naam}. Beantwoord deze mail om te reageren; daarmee ziet diegene je e-mailadres.\n\n---\n\n${bericht}\n\n---\n\nGeen vragen meer? Zet ze uit of op pauze: https://www.stekmatch.nl/bewaard\nIets niet in orde? Stuur deze mail door naar info@stekmatch.nl`
+        text: `Een StekMatch-lid heeft een vraag over ${naam}. Beantwoord deze mail om te reageren; daarmee ziet diegene je e-mailadres. Dat geldt ook voor een automatisch antwoord.\n\n---\n\n${bericht}\n\n---\n\nGeen vragen meer? Zet ze uit of op pauze: https://www.stekmatch.nl/bewaard\nIets niet in orde? Stuur deze mail door naar info@stekmatch.nl (kenmerk ${ref})`
       })
     });
-    if (!r.ok) throw new Fout(502, 'mail');
-    await env.KV.put(dagKey, String(vandaag + 1), { expirationTtl: 172800 });
-    await env.KV.put(waterKey, '1', { expirationTtl: WACHT_DAGEN * 86400 });
-    await env.KV.put(`ontvang:${o.id}:${week()}`, String(o.n + 1), { expirationTtl: 1209600 });
+    if (!r.ok) { await vrij(); throw new Fout(502, 'mail'); }
+    // Geen berichttekst in het log. Mislukt het loggen, dan is de mail toch al weg.
+    await env.KV.put('log:' + ref, JSON.stringify({ van: ik.id, aan: m.id, water, tijd: new Date().toISOString() }), { expirationTtl: LOG_DAGEN * 86400 }).catch((e) => console.error(e));
     return { ok: true };
   }
   throw new Fout(404, 'niemand');

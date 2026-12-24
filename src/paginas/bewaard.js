@@ -426,7 +426,7 @@
     var X = window.SMX;
     if (!X) return;
     X.state.saved = [];
-    if (X.saveJSON) X.saveJSON();
+    if (X.saveJSON) X.saveJSON().catch(function () {});
     closeConfirm();
     X.renderSaved();
     var h = document.querySelector('[data-sm-app] h1');

@@ -5,6 +5,16 @@ compatibility_date = "2026-12-01"
 [vars]
 MAIL_FROM = "StekMatch <vragen@stekmatch.nl>"
 ORIGINS = "https://stekmatch.webflow.io,https://www.stekmatch.nl,https://stekmatch.nl"
+# "ja" zodra e-mailverificatie in Memberstack aan staat.
+EIS_VERIFICATIE = "nee"
+
+[[durable_objects.bindings]]
+name = "POORT"
+class_name = "Poort"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Poort"]
 
 [[kv_namespaces]]
 binding = "KV"
