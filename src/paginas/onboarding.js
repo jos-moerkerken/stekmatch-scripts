@@ -326,7 +326,7 @@
         var j = (r && r.data) || {};
         j.gebied = { modus: gbMode(), deps: gb.deps.slice().sort(), kmUit: gb.kmUit };
         // Alleen schrijven als het lid de schakelaar zelf heeft omgezet.
-        if (kd && kdGewijzigd) j.kennis = Object.assign({}, j.kennis, { delen: kd.checked, gevraagd: true }, kd.checked ? { pauze: false, delenSinds: new Date().toISOString() } : {});
+        if (kd && kdGewijzigd) j.kennis = Object.assign({}, j.kennis, { delen: kd.checked, gevraagd: true }, kd.checked ? { pauze: false, delenVersie: 2, delenSinds: new Date().toISOString() } : {});
         return ms.updateMemberJSON({ json: j });
       });
     }
@@ -334,7 +334,7 @@
     function gbLoad(ms, f) {
       return ms.getMemberJSON().then(function (r) {
         var g = r && r.data && r.data.gebied;
-        if (kd && !kdGewijzigd) { kd.checked = !!(r && r.data && r.data.kennis && r.data.kennis.delen); kd.disabled = false; }
+        if (kd && !kdGewijzigd) { var kn = (r && r.data && r.data.kennis) || {}; kd.checked = kn.delen === true && kn.delenVersie === 2; kd.disabled = false; }
         if (!g || !g.modus) return;
         gb.modus = g.modus === 'afstand' ? 'afstand' : 'dep';
         if (g.modus === 'alleen' || g.modus === 'behalve') gb.sub = g.modus;
@@ -354,8 +354,8 @@
       box.className = 'ob-kennis';
       box.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:24px';
       box.innerHTML = '<span class="ob-label">Kennis delen (niet verplicht)</span>' +
-        '<label class="ob-switch"><input type="checkbox" aria-describedby="ob-kd-uitleg"><span class="ob-switch-text">Leden mogen mij vragen stellen over wateren waar ik heb gevist</span></label>' +
-        '<p class="ob-hint" id="ob-kd-uitleg">Alleen over wateren die jij aanklikt met “Ik heb hier gevist”. De vrager ziet je e-mailadres pas als je antwoordt. Zelf vragen stellen kan als dit aan staat.</p>';
+        '<label class="ob-switch"><input type="checkbox" aria-describedby="ob-kd-uitleg"><span class="ob-switch-text">Leden mogen mijn voornaam en e-mailadres zien en mij mailen</span></label>' +
+        '<p class="ob-hint" id="ob-kd-uitleg">Ze zien dit (en je foto, als je die hebt) bij de wateren die jij aanklikt met “Ik heb hier gevist”. Alleen als dit aan staat, zie jij ook wie ergens gevist heeft.</p>';
       last.appendChild(box);
       kd = box.querySelector('input');
       kd.disabled = true; // tot de huidige stand geladen is

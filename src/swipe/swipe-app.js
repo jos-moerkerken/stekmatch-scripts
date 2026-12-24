@@ -120,7 +120,7 @@
   var uit = Object.assign({}, server);
   Object.keys(Object.assign({}, oud, lokaal)).forEach(function (k) {
   if (JSON.stringify(oud[k]) === JSON.stringify(lokaal[k])) return;
-  if (k === 'geweest' || k === 'tips' || k === 'vroeg') uit[k] = voegSamen(oud[k] || {}, lokaal[k] || {}, server[k] || {});
+  if (k === 'geweest' || k === 'tips') uit[k] = voegSamen(oud[k] || {}, lokaal[k] || {}, server[k] || {});
   else if (lokaal[k] === undefined) delete uit[k];
   else uit[k] = lokaal[k];
   });
@@ -549,33 +549,30 @@
 })();
 
 /*
- * Kennis delen (24-12-2026): "Geweest", opt-in, tips en een vraag stellen aan een lid dat er was.
+ * Kennis delen (24-12-2026): "Ik heb hier gevist", opt-in, tips en een prikbord met wie er gevist heeft.
+ * Prikbord = Memberstack Data Table "vissers" (velden: voornaam, email, foto, wateren, tips; alles tekst).
+ * Regels: create en read = ingelogde leden, update en delete = eigenaar. Alleen wie openstaat heeft een kaartje.
  * Staat alleen aan op staging (*.webflow.io) tot LIVE = true.
- * Het contactdeel verschijnt pas als CONTACT_API is ingevuld (zie server/README.md).
- * Voorbeeld zonder server: op staging ?sm-contact=demo achter de URL (verstuurt niets).
+ * Voorbeeld zonder tabel: op staging ?sm-contact=demo achter de URL (schrijft niets op het prikbord).
  */
 (function () {
   try {
   var LIVE = false;
-  var CONTACT_API = window.SM_CONTACT_API || '';
   var STAGING = /\.webflow\.io$/.test(location.hostname);
   var DEMO = STAGING && /[?&]sm-contact=demo/.test(location.search);
   if (!LIVE && !STAGING) return;
   var root = document.querySelector('[data-sm-app="swipe"],[data-sm-app="bewaard"]');
   if (!root || !window.SMX) return;
   var MODE = root.getAttribute('data-sm-app');
-  var CONTACT = DEMO || !!CONTACT_API;
+  var TABEL = 'vissers', VERSIE_TOESTEMMING = 2;
   var X = window.SMX, esc = X.esc;
   var TIPS = { voerboot: 'Voerboot handig', bereikbaar: 'Makkelijk te bereiken', parkeren: 'Parkeren bij het water', rustig: 'Rustig', druk: 'Druk', obstakels: 'Veel obstakels' };
-  var VRAGEN = ['Toegang en parkeren', 'Nachtvissen', 'Voerboot', 'Drukte', 'Bodem en obstakels'];
-  var beschikbaar = {}, tips = {}, concept = {}, listOpen = false;
-  var WACHT = 14 * 864e5;
+  var vissers = [], mijn = [], geladen = false, listOpen = false;
 
   function data() {
     var k = X.state.json.kennis || (X.state.json.kennis = {});
     if (!k.geweest) k.geweest = {};
     if (!k.tips) k.tips = {};
-    if (!k.vroeg) k.vroeg = {};
     return k;
   }
   function water(id) { return X.state.waters.filter(function (w) { return w.id === id; })[0]; }
@@ -583,7 +580,7 @@
   var balk;
   function save(direct) {
     paint();
-    return X.saveJSON(direct).then(function () { if (balk) balk.hidden = true; paint(); return true; }, function () {
+    return X.saveJSON(direct).then(publiceer).then(function () { if (balk) balk.hidden = true; paint(); return true; }, function () {
       if (!balk) {
         balk = document.createElement('div'); balk.className = 'sm-kfout'; balk.setAttribute('role', 'status');
         balk.innerHTML = '<span>Opslaan lukte niet.</span><button type="button" class="sm-k" data-k="opnieuw">Opnieuw proberen</button>';
@@ -597,7 +594,8 @@
     var k = data(), oud = {};
     Object.keys(velden).forEach(function (n) { oud[n] = k[n]; k[n] = velden[n]; });
     return save(true).then(function (ok) {
-      if (!ok) { var nu = data(); Object.keys(oud).forEach(function (n) { nu[n] = oud[n]; }); paint(); }
+      // Uitzetten of pauzeren draaien we niet terug: 'Opnieuw proberen' haalt het kaartje alsnog weg.
+      if (!ok && velden.delen !== false && velden.pauze !== true) { var nu = data(); Object.keys(oud).forEach(function (n) { nu[n] = oud[n]; }); paint(); }
       return ok;
     });
   }
@@ -614,7 +612,10 @@
     '.sm-kfout{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;display:flex;gap:12px;align-items:center;padding:10px 16px;border-radius:999px;background:#302D28;color:#FAF6F1;font-size:14px;white-space:nowrap}.sm-kfout[hidden]{display:none}' +
     '.sm-app .sm-tile2 .sm-k{color:#302D28;min-height:38px;font-size:13px}.sm-app .sm-tile2 .sm-k[aria-pressed=true]{background:#302D28;color:#FAF6F1}' +
     '.sm-ktips{display:flex;flex-direction:column;gap:8px}.sm-ktips:empty{display:none}' +
-    '.sm-kmeld{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:100%}.sm-kmeld[hidden]{display:none}.sm-kmeld p{margin:0;font-size:14px;line-height:1.45}' +
+    '.sm-kwie{display:flex;flex-direction:column;align-items:flex-start;gap:8px}.sm-kwie:empty{display:none}' +
+    '.sm-kmensen{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;width:100%}.sm-kmensen li{display:flex;gap:12px;align-items:center;font-size:14px}.sm-kmensen li div{display:flex;flex-direction:column;min-width:0}' +
+    '.sm-kmensen img,.sm-kmensen li>span{width:40px;height:40px;flex-shrink:0;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#302D28;color:#FAF6F1;font-weight:800}' +
+    '.sm-kmensen a{color:#302D28;text-decoration:underline;overflow-wrap:anywhere;min-height:24px}' +
     '.sm-ksein{margin:0;width:100%;font-size:14px;font-weight:600;line-height:1.45}.sm-ksein[hidden]{display:none}' +
     '.sm-krow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
     '.sm-ksheet{display:flex;flex-direction:column;gap:12px;background:rgba(48,45,40,.05);border-radius:16px;padding:14px 16px;color:#302D28;text-align:left}' +
@@ -647,11 +648,11 @@
     return d;
   }
   function optIn(title, intro, then) {
-    var d = dialog(title, '<p>' + esc(intro) + '</p><p>Het gaat alleen om wateren die jij aanklikt met “Ik heb hier gevist”. Vragen komen per mail. De vrager ziet je adres pas als je antwoordt (ook bij een automatisch antwoord). Stel je zelf een vraag, dan gaat jouw adres wel mee. Uitzetten of pauzeren kan altijd bij Bewaarde stekken.</p>' +
+    var d = dialog(title, '<p>' + esc(intro) + '</p><p><b>Andere leden zien dan je voornaam, eventuele foto en e-mailadres</b> bij de wateren die jij aanklikt met “Ik heb hier gevist”, en kunnen je mailen. Uitzetten of pauzeren kan altijd bij Bewaarde stekken; je gegevens verdwijnen dan van het prikbord.</p>' +
       '<div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="meedoen">Ik doe mee</button><button type="button" class="sm-k" data-k="sluit">Niet nu</button></div>');
     data().gevraagd = true; save();
     d.querySelector('[data-k="meedoen"]').addEventListener('click', function () {
-      zet({ delen: true, pauze: false, delenSinds: new Date().toISOString() }).then(function (ok) { d.close(); if (ok && then) then(); });
+      zet({ delen: true, pauze: false, delenVersie: VERSIE_TOESTEMMING, delenSinds: new Date().toISOString() }).then(function (ok) { d.close(); if (ok && then) then(); });
     });
   }
 
@@ -660,99 +661,85 @@
     if (k.geweest[id]) delete k.geweest[id]; // tips blijven bewaard, maar tellen niet mee
     else k.geweest[id] = new Date().toISOString().slice(0, 7);
     save();
-    if (k.geweest[id] && !k.delen && !k.gevraagd) optIn('Andere vissers helpen?', CONTACT ? 'Mogen andere leden je een vraag stellen over wateren waar je gevist hebt?' : 'Binnenkort kunnen leden elkaar vragen stellen. Mogen ze jou benaderen over wateren waar je gevist hebt?');
+    if (k.geweest[id] && !deelt(k) && !k.gevraagd) optIn('Andere vissers helpen?', 'Mogen andere leden je een vraag mailen over wateren waar je gevist hebt?');
   }
 
-  // ---- Vraag stellen ----
-  function api(path, body) {
+  // ---- Prikbord ----
+  // Toestemming van vóór het prikbord (verborgen adres) telt niet: die moet opnieuw gegeven worden.
+  function deelt(k) { return k.delen === true && k.delenVersie === VERSIE_TOESTEMMING; }
+  function lijst(t) { return String(t || '').split(',').filter(Boolean); }
+  function tipsUit(t) { try { var o = JSON.parse(t || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  var MAIL = /^[^\s@<>"?&#,;:]+@[^\s@<>"?&#,;:]+\.[a-z]{2,}$/i;
+  function leesBord() {
     if (DEMO) {
-      if (body) return new Promise(function (res) { setTimeout(res, 700); });
-      var ids = X.state.waters.map(function (w) { return w.id; }), demo = {};
-      if (ids[0]) demo[ids[0]] = { voerboot: 2, rustig: 1 };
-      return Promise.resolve({ ids: ids, tips: demo });
+      var ids = X.state.waters.map(function (w) { return w.id; });
+      return Promise.resolve([
+        { id: 'd1', createdByMemberId: 'd1', data: { voornaam: 'Sanne', email: 'sanne@voorbeeld.nl', wateren: ids.join(','), tips: ids[0] ? '{"' + ids[0] + '":["voerboot","rustig"]}' : '' } },
+        { id: 'd2', createdByMemberId: 'd2', data: { voornaam: 'Mark', email: 'mark@voorbeeld.nl', wateren: ids[0] || '', tips: '' } }
+      ]);
     }
-    return Promise.resolve(window.$memberstackDom.getMemberCookie()).then(function (token) {
-      var o = { headers: { Authorization: 'Bearer ' + token } };
-      if (window.AbortSignal && AbortSignal.timeout) o.signal = AbortSignal.timeout(15000);
-      if (body) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
-      return fetch(CONTACT_API + path, o);
-    }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.fout || r.status); e.code = j.fout; throw e; } return j; });
-    });
+    var alles = [];
+    function pagina(na, n) {
+      var q = { table: TABEL, limit: 100 }; if (na) q.after = String(na);
+      return window.$memberstackDom.getDataRecords(q).then(function (r) {
+        var d = (r && r.data) || {}; alles = alles.concat(d.records || []);
+        var p = d.pagination || {};
+        return p.hasMore && n < 20 ? pagina(p.endCursor, n + 1) : alles;
+      });
+    }
+    return pagina(null, 1);
   }
-  var FOUT = {
-    limiet: 'Je hebt vandaag het maximum aantal vragen verstuurd. Probeer het morgen weer.',
-    al_gevraagd: 'Je hebt over dit water al een vraag gestuurd. Wacht even op antwoord.',
-    niemand: 'Op dit moment is niemand beschikbaar voor dit water.',
-    opt_in: 'Zet eerst “Andere leden mogen mij een vraag stellen” aan bij Bewaarde stekken.',
-    pauze: 'Je staat op pauze. Zet de pauze uit om zelf een vraag te stellen.',
-    leeg: 'Schrijf eerst je vraag.',
-    link: 'Links en e-mailadressen kunnen niet in een vraag. Haal ze weg.',
-    login: 'Je bent niet meer ingelogd. Log opnieuw in.',
-    water: 'Dit water is niet meer beschikbaar.',
-    niet_geverifieerd: 'Bevestig eerst je e-mailadres.',
-    geblokkeerd: 'Vragen stellen is voor jouw account uitgezet. Mail info@stekmatch.nl.',
-    geen_plan: 'Vragen stellen kan met een actief lidmaatschap.'
-  };
-  function vraag(id) {
-    var w = water(id); if (!w) return;
-    var k = data();
-    if (!k.delen) { optIn('Eerst even dit', 'Vragen stellen kan als anderen jou ook iets mogen vragen.', function () { vraag(id); }); return; }
-    if (k.pauze) {
-      var p = dialog('Je staat op pauze', '<p>Zolang je zelf geen vragen ontvangt, kun je er ook geen stellen.</p><div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="hervat">Pauze uitzetten</button><button type="button" class="sm-k" data-k="sluit">Niet nu</button></div>');
-      p.querySelector('[data-k="hervat"]').addEventListener('click', function () { zet({ pauze: false }).then(function (ok) { p.close(); if (ok) vraag(id); }); });
-      return;
-    }
-    var naam = (X.state.member.customFields || {})['first-name'] || '';
-    var sjabloon = 'Hoi,\n\nIk zag op StekMatch dat je bij ' + w.naam + ' gevist hebt en ik heb hier wat vragen over:\n– \n\nAlvast bedankt!\n' + naam;
-    var d = dialog('Vraag over ' + w.naam,
-      '<p>Deze vraag gaat per mail naar een lid dat hier gevist heeft. Jouw e-mailadres gaat mee, zodat diegene kan antwoorden.</p>' +
-      '<div class="sm-krow" role="group" aria-label="Onderwerp toevoegen">' + VRAGEN.map(function (v) { return '<button type="button" class="sm-k" data-k="onderwerp">' + v + '</button>'; }).join('') + '</div>' +
-      '<label for="sm-kb" style="font-weight:700">Je bericht</label>' +
-      '<textarea id="sm-kb" rows="8" maxlength="1000">' + esc(concept[id] || sjabloon) + '</textarea>' +
-      '<p class="sm-kmsg" role="status"></p>' +
-      '<div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="verstuur">Versturen</button><button type="button" class="sm-k" data-k="sluit">Annuleren</button></div>');
-    var t = d.querySelector('textarea'), msg = d.querySelector('.sm-kmsg'), go = d.querySelector('[data-k="verstuur"]');
-    t.addEventListener('input', function () { if (msg.textContent === FOUT.leeg) msg.textContent = ''; });
-    d.addEventListener('close', function () { if (t.isConnected || concept[id] !== undefined) concept[id] = t.value; });
-    d.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-k="onderwerp"]'); if (!b) return;
-      var regel = '– ' + b.textContent + ': ';
-      if (t.value.indexOf(regel) > -1) return;
-      t.value = t.value.indexOf('– \n') > -1 ? t.value.replace('– \n', regel + '\n') : t.value.replace('\n\nAlvast', '\n' + regel + '\n\nAlvast');
-    });
-    go.addEventListener('click', function () {
-      if (go.getAttribute('aria-disabled') === 'true') return;
-      // Eigen tekst: alles wat niet uit het sjabloon of een leeg onderwerp komt.
-      var vast = sjabloon.split('\n');
-      var eigen = t.value.split('\n').filter(function (r) { return vast.indexOf(r) < 0; }).join(' ').replace(new RegExp('– (' + VRAGEN.join('|') + '):', 'g'), '').replace(/–/g, '').trim();
-      if (eigen.length < 3) { msg.textContent = FOUT.leeg; t.focus(); return; }
-      if (navigator.onLine === false) { msg.textContent = 'Je bent offline. Je tekst blijft staan.'; return; }
-      go.setAttribute('aria-disabled', 'true'); msg.textContent = 'Versturen…';
-      api('/vraag', { water: id, bericht: t.value }).then(function () {
-        delete concept[id];
-        data().vroeg[id] = new Date().toISOString(); save();
-        d.querySelector('.sm-kin').innerHTML = '<h2 id="sm-kt">Verstuurd</h2><p role="status">' + (DEMO ? 'Voorbeeldmodus: er is niets verzonden.' : 'Je vraag is onderweg. Een antwoord komt in je mailbox.') + '</p><div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="sluit" autofocus>Sluiten</button></div>';
-        d.querySelector('[data-k="sluit"]').focus();
-      }).catch(function (e) {
-        go.removeAttribute('aria-disabled');
-        if (e.code === 'al_gevraagd') { data().vroeg[id] = new Date().toISOString(); save(); }
-        msg.textContent = FOUT[e.code] || 'Versturen lukte niet. Je tekst blijft staan, probeer het opnieuw.';
+  function verwerk(records) {
+    var per = {};
+    mijn = records.filter(function (r) { return r.activeMemberOwnsIt; });
+    // Eén kaartje per lid; wat van jezelf is tonen we niet aan jezelf.
+    records.forEach(function (r) { if (!r.activeMemberOwnsIt && r.data) per[r.createdByMemberId || r.id] = r.data; });
+    // Ongeldige adressen tellen ook niet mee in het aantal.
+    vissers = Object.keys(per).map(function (id) { return per[id]; }).filter(function (v) { return MAIL.test(v.email || ''); });
+    geladen = true;
+  }
+  var wachtrij = Promise.resolve();
+  function publiceer() {
+    if (DEMO || !geladen || X.state.jsonFout) return Promise.resolve();
+    var p = wachtrij.then(function () {
+      var k = data(), ms = window.$memberstackDom, m = X.state.member || {};
+      var ids = Object.keys(k.geweest);
+      var aan = deelt(k) && !k.pauze && ids.length && m.auth && m.auth.email;
+      var weg = mijn.slice(aan ? 1 : 0);
+      return Promise.all(weg.map(function (r) { return ms.deleteDataRecord({ recordId: r.id }); })).then(function () {
+        mijn = mijn.slice(0, aan ? 1 : 0);
+        if (!aan) return;
+        var t = {}; ids.forEach(function (id) { if ((k.tips[id] || []).length) t[id] = k.tips[id]; });
+        var kaart = { voornaam: (m.customFields || {})['first-name'] || 'Lid', email: m.auth.email, foto: m.profileImage || '', wateren: ids.join(','), tips: JSON.stringify(t) };
+        var oud = mijn[0];
+        if (oud && Object.keys(kaart).every(function (n) { return (oud.data[n] || '') === kaart[n]; })) return;
+        return (oud ? ms.updateDataRecord({ recordId: oud.id, data: kaart }) : ms.createDataRecord({ table: TABEL, data: kaart })).then(function (r) {
+          mijn = [{ id: (r && r.data && r.data.id) || (oud && oud.id), data: kaart, activeMemberOwnsIt: true }];
+        });
       });
     });
+    wachtrij = p.catch(function () {});
+    return p;
+  }
+  function wie(id) { return vissers.filter(function (v) { return lijst(v.wateren).indexOf(id) > -1; }); }
+  function aantal(n) { return n + (n === 1 ? ' lid heeft' : ' leden hebben') + ' hier gevist'; }
+  function persoon(v, w) {
+    var naam = String(v.voornaam || 'Lid').slice(0, 40), mail = String(v.email || '');
+        var ik = ((X.state.member || {}).customFields || {})['first-name'] || '';
+    var href = 'mailto:' + mail + '?subject=' + encodeURIComponent('Vraag over ' + w.naam + ' via StekMatch') +
+      '&body=' + encodeURIComponent('Hoi ' + naam + ',\n\nIk zag op StekMatch dat je bij ' + w.naam + ' gevist hebt en ik heb hier wat vragen over:\n– \n\nAlvast bedankt!\n' + ik);
+    var foto = /^https:\/\//.test(v.foto || '') ? '<img src="' + esc(v.foto) + '" alt="" referrerpolicy="no-referrer">' : '<span aria-hidden="true">' + esc(naam.charAt(0).toUpperCase()) + '</span>';
+    return '<li>' + foto + '<div><b>' + esc(naam) + '</b><a href="' + esc(href) + '">' + esc(mail) + '</a></div></li>';
   }
 
   // ---- Weergave ----
   function geweestBtn(id) { return '<button type="button" class="sm-k" data-act="geweest" data-k="geweest" data-id="' + esc(id) + '"></button>'; }
-  function vraagBtn(id) { return '<button type="button" class="sm-k" data-act="vraag" data-k="vraag" data-id="' + esc(id) + '" hidden>Stel je vraag</button>'; }
-  // Tijdens het swipen alleen melden dat er gevist is; contact opnemen kan pas bij /bewaard.
-  function seintje(id) { return '<p class="sm-ksein" data-meld="' + esc(id) + '" hidden>Andere leden hebben hier gevist.</p>'; }
-  function melding(id) { return '<div class="sm-kmeld" data-meld="' + esc(id) + '" hidden><p>Er zijn vissers die hier gevist hebben. Heb je vragen? Stel ze aan een van hen.</p>' + vraagBtn(id).replace(' hidden>', '>') + '</div>'; }
-  function row(id, contact) { var d = document.createElement('div'); d.className = 'sm-krow sm-kacts'; d.innerHTML = (contact ? seintje(id) : '') + geweestBtn(id); return d; }
+  function seintje(id) { return '<p class="sm-ksein" data-tel="' + esc(id) + '" hidden></p>'; }
+  function row(id) { var d = document.createElement('div'); d.className = 'sm-krow sm-kacts'; d.innerHTML = seintje(id) + geweestBtn(id); return d; }
 
   function decorate() {
     var card = root.querySelector('.sm-card'), w = X.state.deck[X.state.idx];
-    if (card && w && !card.querySelector('.sm-kacts')) { var f = card.querySelector('.sm-facts'); if (f) f.after(row(w.id, CONTACT)); }
+    if (card && w && !card.querySelector('.sm-kacts')) { var f = card.querySelector('.sm-facts'); if (f) f.after(row(w.id)); }
     [].forEach.call(root.querySelectorAll('.sm-tile2'), function (a) {
       if (!a._w || a.querySelector('.sm-kacts')) return;
       var at = a.querySelector('.sm-tile-actions'); if (at) at.before(row(a._w.id));
@@ -765,9 +752,9 @@
     var k = data(), ids = Object.keys(k.geweest).filter(water);
     var focus = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
     box.innerHTML = '<h2>Kennis delen</h2>' +
-      '<label><input type="checkbox" data-k="delen"' + (k.delen ? ' checked' : '') + '>Andere leden mogen mij een vraag stellen</label>' +
-      (k.delen ? '<label><input type="checkbox" data-k="pauze"' + (k.pauze ? ' checked' : '') + '>Even geen vragen (pauze)</label>' : '') +
-      '<p>' + (k.delen ? 'Alleen over wateren met “Ik heb hier gevist”. Je e-mailadres blijft verborgen tot je antwoordt.' : 'Uit: niemand kan je benaderen, en je kunt zelf geen vragen stellen.') + '</p>' +
+      '<label><input type="checkbox" data-k="delen"' + (deelt(k) ? ' checked' : '') + '>Andere leden mogen mijn voornaam en e-mailadres zien en mij mailen</label>' +
+      (deelt(k) ? '<label><input type="checkbox" data-k="pauze"' + (k.pauze ? ' checked' : '') + '>Even geen vragen (pauze)</label>' : '') +
+      '<p>' + (deelt(k) ? 'Alleen bij wateren met “Ik heb hier gevist”.' : 'Uit: niemand ziet je gegevens, en jij ziet niet wie ergens gevist heeft.') + '</p>' +
       (ids.length ? '<button type="button" class="sm-klink" data-k="lijst" aria-expanded="' + listOpen + '">Hier gevist: ' + ids.length + (ids.length === 1 ? ' water' : ' wateren') + '</button>' +
         (listOpen ? '<div class="sm-krow">' + ids.map(function (id) { return '<button type="button" class="sm-k" data-act="more" data-id="' + esc(id) + '">' + esc(water(id).naam) + '</button>'; }).join('') + '</div>' : '')
         : '<p>Nog geen wateren. Klik bij een water op “Ik heb hier gevist”.</p>');
@@ -777,7 +764,7 @@
     var inner = s.querySelector('.sm-sheet-in'), id = s.getAttribute('data-id');
     if (!inner || !id || inner.querySelector('.sm-ksheet')) return;
     var d = document.createElement('section'); d.className = 'sm-ksheet'; d.setAttribute('data-id', id);
-    d.innerHTML = (CONTACT ? (MODE === 'bewaard' ? melding(id) : seintje(id)) : '') + '<div class="sm-krow">' + geweestBtn(id) + '</div><div class="sm-ktips"></div>';
+    d.innerHTML = seintje(id) + (MODE === 'bewaard' ? '<div class="sm-kwie"></div>' : '') + '<div class="sm-krow">' + geweestBtn(id) + '</div><div class="sm-ktips"></div>';
     var xtra = inner.querySelector('.sm-xtra'); if (xtra) xtra.before(d); else inner.appendChild(d);
     paint();
   }
@@ -788,33 +775,43 @@
       if (b.textContent !== t) b.textContent = t;
       b.setAttribute('aria-pressed', on);
     });
-    [].forEach.call(document.querySelectorAll('[data-meld]'), function (m) { m.hidden = !beschikbaar[m.getAttribute('data-meld')]; });
-    [].forEach.call(document.querySelectorAll('[data-k="vraag"]'), function (b) {
-      var al = Date.now() - Date.parse(k.vroeg[b.getAttribute('data-id')] || 0) < WACHT, t = al ? 'Vraag verstuurd' : 'Stel je vraag';
-      if (b.textContent !== t) b.textContent = t;
-      if (al) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+    [].forEach.call(document.querySelectorAll('[data-tel]'), function (e) {
+      var n = wie(e.getAttribute('data-tel')).length, t = n ? aantal(n) : '';
+      if (e.textContent !== t) e.textContent = t;
+      e.hidden = !n;
     });
     [].forEach.call(document.querySelectorAll('.sm-ksheet'), function (d) {
-      var id = d.getAttribute('data-id'), box = d.querySelector('.sm-ktips'), mine = k.tips[id] || [], others = tips[id] || {};
-      var seen = Object.keys(others).filter(function (t) { return TIPS[t]; }).map(function (t) { return esc(TIPS[t]) + ' (' + Number(others[t]) + '×)'; });
+      var id = d.getAttribute('data-id'), box = d.querySelector('.sm-ktips'), mine = k.tips[id] || [], others = {};
+      var hier = wie(id), pb = d.querySelector('.sm-kwie'), w = water(id);
+      hier.forEach(function (v) { var l = tipsUit(v.tips)[id]; if (Array.isArray(l)) l.forEach(function (t) { others[t] = (others[t] || 0) + 1; }); });
+      if (pb && w) {
+        var open = deelt(k) && !k.pauze, psig = JSON.stringify([open, hier]);
+        if (pb._sig !== psig) {
+          pb._sig = psig;
+          pb.innerHTML = !hier.length ? '' : open ? '<ul class="sm-kmensen">' + hier.map(function (v) { return persoon(v, w); }).join('') + '</ul>'
+            : '<p>Wil je zien wie, en een vraag mailen? Zet kennis delen dan zelf ook aan.</p><button type="button" class="sm-k is-primary" data-k="' + (deelt(k) ? 'hervat' : 'aanzetten') + '">' + (deelt(k) ? 'Pauze uitzetten' : 'Ook meedoen') + '</button>';
+        }
+      }
+      var seen = Object.keys(others).filter(function (t) { return Object.prototype.hasOwnProperty.call(TIPS, t); }).map(function (t) { return esc(TIPS[t]) + ' (' + Number(others[t]) + '×)'; });
       var sig = JSON.stringify([!!k.geweest[id], mine, seen]);
       if (box._sig === sig) return;
       box._sig = sig;
       var focus = box.contains(document.activeElement) ? document.activeElement.getAttribute('data-tip') : null;
       box.innerHTML = (seen.length ? '<p><b>Tips van leden:</b> ' + seen.join(' · ') + '</p>' : '') +
-        (k.geweest[id] ? '<p>Wat viel je op? Je tips worden zonder naam getoond.</p><div class="sm-krow" role="group" aria-label="Jouw tips">' + Object.keys(TIPS).map(function (t) { return '<button type="button" class="sm-k" data-k="tip" data-tip="' + t + '" aria-pressed="' + (mine.indexOf(t) > -1) + '">' + (mine.indexOf(t) > -1 ? '✓ ' : '') + TIPS[t] + '</button>'; }).join('') + '</div>' : '');
+        (k.geweest[id] ? '<p>Wat viel je op? Andere leden zien je tips als je kennis delen aan hebt staan.</p><div class="sm-krow" role="group" aria-label="Jouw tips">' + Object.keys(TIPS).map(function (t) { return '<button type="button" class="sm-k" data-k="tip" data-tip="' + t + '" aria-pressed="' + (mine.indexOf(t) > -1) + '">' + (mine.indexOf(t) > -1 ? '✓ ' : '') + TIPS[t] + '</button>'; }).join('') + '</div>' : '');
       if (focus) { var f = box.querySelector('[data-tip="' + focus + '"]'); if (f) f.focus(); }
     });
     var kb = root.querySelector('.sm-kbox');
-    if (kb) { var sig = JSON.stringify([k.delen, k.pauze, Object.keys(k.geweest), listOpen]); if (kb._sig !== sig) { kb._sig = sig; fillBox(kb); } }
+    if (kb) { var sig = JSON.stringify([deelt(k), k.pauze, Object.keys(k.geweest), listOpen]); if (kb._sig !== sig) { kb._sig = sig; fillBox(kb); } }
   }
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('[data-k]'); if (!b) return;
     var what = b.getAttribute('data-k'), k = data();
     if (what === 'geweest') toggleGeweest(b.getAttribute('data-id'));
-    else if (what === 'vraag') { if (b.getAttribute('aria-disabled') !== 'true') vraag(b.getAttribute('data-id')); }
+    else if (what === 'hervat') zet({ pauze: false });
     else if (what === 'opnieuw') save(true);
+    else if (what === 'aanzetten') optIn('Kennis delen', 'Zien wie hier gevist heeft kan als anderen jou ook mogen mailen.');
     else if (what === 'lijst') { listOpen = !listOpen; paint(); }
     else if (what === 'tip') {
       var id = b.closest('.sm-ksheet').getAttribute('data-id'), list = k.tips[id] || [], t = b.getAttribute('data-tip');
@@ -826,7 +823,7 @@
     var what = e.target.getAttribute && e.target.getAttribute('data-k');
     var aan = e.target.checked, box = e.target.closest('.sm-kbox');
     var terug = function (ok) { if (!ok && box) { box._sig = ''; paint(); } };
-    if (what === 'delen') zet(aan ? { delen: true, gevraagd: true, delenSinds: new Date().toISOString() } : { delen: false, gevraagd: true }).then(terug);
+    if (what === 'delen') zet(aan ? { delen: true, gevraagd: true, delenVersie: VERSIE_TOESTEMMING, delenSinds: new Date().toISOString() } : { delen: false, gevraagd: true }).then(terug);
     else if (what === 'pauze') zet({ pauze: aan }).then(terug);
   });
 
@@ -838,12 +835,19 @@
       if (n.nodeType === 1 && n.classList.contains('sm-sheet')) setTimeout(function () { sheet(n); }, 0);
     }); });
   }).observe(document.body, { childList: true });
-  if (CONTACT) new MutationObserver(function () {
-    if (loaded || !X.state.waters.length) return;
-    loaded = true;
-    // Lukt dit niet, dan blijven knop en tips gewoon weg.
-    api('/beschikbaar').then(function (r) { (r.ids || []).forEach(function (id) { beschikbaar[id] = true; }); tips = r.tips || {}; paint(); }).catch(function () {});
-  }).observe(root, { childList: true, subtree: true });
+  var gestart = false;
+  function start() {
+    if (gestart || !X.state.waters.length) return;
+    gestart = true;
+    // Bestaat de tabel nog niet, dan blijft alleen de regel met het aantal weg.
+    leesBord().then(function (r) {
+      verwerk(r); paint();
+      // Haalt een kaartje weg of werkt het bij na een wijziging in de onboarding.
+      return publiceer().catch(function () { save(true); });
+    }).catch(function (e) { console.warn('[StekMatch] Prikbord niet geladen', e); });
+  }
+  new MutationObserver(start).observe(root, { childList: true, subtree: true });
+  start();
   } catch (e) {
     console.error('[StekMatch] Kennis delen', e);
   }
