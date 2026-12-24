@@ -186,7 +186,7 @@
   function noPhoto() {
     if (!document.getElementById('sm-nofoto-css')) {
       var st = document.createElement('style'); st.id = 'sm-nofoto-css';
-      st.textContent = '.sm-nofoto{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:40px 16px;background:#2B2520;container-type:size}' +
+      st.textContent = '.sm-nofoto{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:12px;background:#2B2520;container-type:size}' +
         '.sm-nofoto-anim{width:min(70cqw,75cqh);aspect-ratio:700/520;flex:none}' +
         '.sm-nofoto p{margin:0;max-width:24ch;text-align:center;font-size:clamp(12px,3.6cqw,18px);font-weight:700;line-height:1.35;color:#F2ECE3}';
       document.head.appendChild(st);
