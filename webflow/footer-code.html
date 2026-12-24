@@ -10,7 +10,7 @@
 <script>
 (function () {
   var REPO = 'jos-moerkerken/stekmatch-scripts';
-  var VERSIE = '95aed3a36bcadb1b86dd20c77746efc6b4a81fd6';
+  var VERSIE = '312ac4c86b77cdde384b01c9f29a4fb0c263a8ed';
 
   // Bestanden in de volgorde waarin ze moeten draaien.
   var ALGEMEEN = [
@@ -24,6 +24,7 @@
     'src/algemeen/08-bunny-video.js',
     'src/algemeen/09-lenis.js',
     'src/algemeen/11-sticky-text-image.js',
+    'src/algemeen/12-reviews.js',
     'src/swipe/swipe-app.js'
   ];
   var PAGINAS = {
@@ -71,7 +72,7 @@
     var s = document.createElement('script');
     s.src = src;
     s.async = false; // volgorde bewaren
-    (document.head || document.documentElement).appendChild(s);
+    document.body.appendChild(s);
   }
 
   function start(ref) {
@@ -90,8 +91,8 @@
       headers: { Accept: 'application/vnd.github.sha' }
     })
       .then(function (r) { return r.ok ? r.text() : Promise.reject(r.status); })
-      .then(function (sha) { return sha.trim(); }, function () { return VERSIE; })
-      .then(start);
+      .then(function (sha) { start(sha.trim()); })
+      .catch(function () { start(VERSIE); });
     return;
   }
   start(VERSIE);
