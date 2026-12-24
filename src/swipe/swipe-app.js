@@ -299,7 +299,12 @@
   '<a href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(w.lat + ',' + w.lng) + '" target="_blank" rel="noopener" style="font-weight:600">Bekijk op de kaart ↗</a>');
   var close = el('button', 'sm-btn', 'Sluiten'); close.type = 'button';
   inner.appendChild(close); s.appendChild(inner); document.body.appendChild(s);
-  function done() { s.remove(); document.removeEventListener('keydown', onKey); }
+  // Alleen de popup scrolt: Lenis negeert gebaren hierbinnen en de pagina erachter staat vast.
+  s.setAttribute('data-lenis-prevent', '');
+  s.style.overscrollBehavior = inner.style.overscrollBehavior = 'contain';
+  var html = document.documentElement, oudeOverflow = html.style.overflow;
+  html.style.overflow = 'hidden';
+  function done() { s.remove(); html.style.overflow = oudeOverflow; document.removeEventListener('keydown', onKey); }
   function onKey(e) { if (e.key === 'Escape') done(); }
   close.addEventListener('click', done);
   s.addEventListener('click', function (e) { if (e.target === s) done(); });
