@@ -615,6 +615,7 @@
     '.sm-app .sm-tile2 .sm-k{color:#302D28;min-height:38px;font-size:13px}.sm-app .sm-tile2 .sm-k[aria-pressed=true]{background:#302D28;color:#FAF6F1}' +
     '.sm-ktips{display:flex;flex-direction:column;gap:8px}.sm-ktips:empty{display:none}' +
     '.sm-kmeld{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:100%}.sm-kmeld[hidden]{display:none}.sm-kmeld p{margin:0;font-size:14px;line-height:1.45}' +
+    '.sm-ksein{margin:0;width:100%;font-size:14px;font-weight:600;line-height:1.45}.sm-ksein[hidden]{display:none}' +
     '.sm-krow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
     '.sm-ksheet{display:flex;flex-direction:column;gap:12px;background:rgba(48,45,40,.05);border-radius:16px;padding:14px 16px;color:#302D28;text-align:left}' +
     '.sm-ksheet p{margin:0;font-size:14px;line-height:1.5}' +
@@ -744,9 +745,10 @@
   // ---- Weergave ----
   function geweestBtn(id) { return '<button type="button" class="sm-k" data-act="geweest" data-k="geweest" data-id="' + esc(id) + '"></button>'; }
   function vraagBtn(id) { return '<button type="button" class="sm-k" data-act="vraag" data-k="vraag" data-id="' + esc(id) + '" hidden>Stel je vraag</button>'; }
-  function kaartKnop(id) { return '<span data-meld="' + esc(id) + '" hidden>' + vraagBtn(id).replace(' hidden>', '>') + '</span>'; }
+  // Tijdens het swipen alleen melden dat er gevist is; contact opnemen kan pas bij /bewaard.
+  function seintje(id) { return '<p class="sm-ksein" data-meld="' + esc(id) + '" hidden>Andere leden hebben hier gevist.</p>'; }
   function melding(id) { return '<div class="sm-kmeld" data-meld="' + esc(id) + '" hidden><p>Er zijn vissers die hier gevist hebben. Heb je vragen? Stel ze aan een van hen.</p>' + vraagBtn(id).replace(' hidden>', '>') + '</div>'; }
-  function row(id, contact) { var d = document.createElement('div'); d.className = 'sm-krow sm-kacts'; d.innerHTML = geweestBtn(id) + (contact ? kaartKnop(id) : ''); return d; }
+  function row(id, contact) { var d = document.createElement('div'); d.className = 'sm-krow sm-kacts'; d.innerHTML = (contact ? seintje(id) : '') + geweestBtn(id); return d; }
 
   function decorate() {
     var card = root.querySelector('.sm-card'), w = X.state.deck[X.state.idx];
@@ -775,7 +777,7 @@
     var inner = s.querySelector('.sm-sheet-in'), id = s.getAttribute('data-id');
     if (!inner || !id || inner.querySelector('.sm-ksheet')) return;
     var d = document.createElement('section'); d.className = 'sm-ksheet'; d.setAttribute('data-id', id);
-    d.innerHTML = (CONTACT ? melding(id) : '') + '<div class="sm-krow">' + geweestBtn(id) + '</div><div class="sm-ktips"></div>';
+    d.innerHTML = (CONTACT ? (MODE === 'bewaard' ? melding(id) : seintje(id)) : '') + '<div class="sm-krow">' + geweestBtn(id) + '</div><div class="sm-ktips"></div>';
     var xtra = inner.querySelector('.sm-xtra'); if (xtra) xtra.before(d); else inner.appendChild(d);
     paint();
   }
