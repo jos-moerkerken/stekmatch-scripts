@@ -134,6 +134,8 @@
     root.addEventListener('input', schedule);
     root.addEventListener('click', schedule);
     update();
+    // Het juiste scherm staat klaar: toon de pagina (verborgen door de head code van /onboarding).
+    document.documentElement.classList.remove('sm-ob-wacht');
   });
   } catch (e) {
     console.error('[StekMatch] Onboarding: beeldvlak', e);
