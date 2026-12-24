@@ -41,18 +41,19 @@
       if (!list.length) return;
       cur = (i + list.length) % list.length;
       var p = list[cur], img = box.children[cur];
-      if (!img.src) img.src = p.src;
+      if (p.src && !img.src) img.src = p.src;
       [].forEach.call(box.children, function (m, k) { m.classList.toggle('on', k === cur); });
       [].forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === cur); });
-      cr.hidden = !(p.author || p.aerial || p.sfeer); cr.textContent = p.aerial ? '© IGN – luchtfoto' : p.sfeer ? 'Illustratie · nog geen foto' : (p.author ? '© ' + p.author : ''); if (p.sfeer) cr.removeAttribute('href'); else cr.href = p.link || '#';
+      cr.hidden = !(p.author || p.aerial); cr.textContent = p.aerial ? '© IGN – luchtfoto' + (w.approx ? ' · ligging bij benadering' : '') : (p.author ? '© ' + p.author : ''); cr.href = p.link || '#';
     }
     a.querySelector('.prev').addEventListener('click', function () { show(cur - 1); });
     a.querySelector('.next').addEventListener('click', function () { show(cur + 1); });
     x.getPhotos(w).then(function (ph) {
       list = ph || [];
       list.forEach(function (p, i) {
+        if (p.sfeer) { box.appendChild(x.noPhoto()); return; }
         var img = document.createElement('img'); img.alt = i === 0 ? 'Foto bij ' + w.naam : ''; img.decoding = 'async';
-        img.onerror = function () { img.remove(); list.splice(list.indexOf(p), 1); if (cur >= list.length) cur = 0; dots.innerHTML = list.length > 1 ? list.map(function () { return '<i></i>'; }).join('') : ''; show(cur); };
+        img.onerror = function () { img.remove(); list.splice(list.indexOf(p), 1); if (cur >= list.length) cur = 0; dots.innerHTML = list.length > 1 ? list.map(function () { return '<i></i>'; }).join('') : ''; if (!list.length) { box.appendChild(x.noPhoto()); list.push({ sfeer: true }); cr.hidden = true; } show(cur); };
         box.appendChild(img);
       });
       if (list.length > 1) { dots.innerHTML = list.map(function () { return '<i></i>'; }).join(''); a.querySelectorAll('.sm-tnav').forEach(function (b) { b.hidden = false; }); }
