@@ -35,7 +35,8 @@
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
     function stepKey() {
-      if (intro && intro.style.display !== 'none') return 'intro';
+      var naam = root.querySelector('[data-ob="naam"]');
+      if ((naam && naam.style.display !== 'none') || (intro && intro.style.display !== 'none')) return 'intro';
       for (var i = 0; i < steps.length; i++) if (steps[i].style.display === 'flex') return String(i + 1);
       return '1';
     }
@@ -325,8 +326,6 @@
       return ms.getMemberJSON().then(function (r) {
         var j = (r && r.data) || {};
         j.gebied = { modus: gbMode(), deps: gb.deps.slice().sort(), kmUit: gb.kmUit };
-        // Alleen schrijven als het lid de schakelaar zelf heeft omgezet.
-        if (kd && kdGewijzigd) j.kennis = Object.assign({}, j.kennis, { delen: kd.checked, gevraagd: true }, kd.checked ? { pauze: false, delenVersie: 2, delenSinds: new Date().toISOString() } : {});
         return ms.updateMemberJSON({ json: j });
       });
     }
@@ -345,32 +344,94 @@
       }).catch(function () {});
     }
 
-    // ---- Kennis delen (24-12-2026): vraag in de laatste stap. Alleen staging tot LIVE = true. ----
-    var LIVE = true, kd = null, kdGewijzigd = false, kdVak = null, kdNaam = null;
-    function kdBuild() {
-      var last = steps[steps.length - 1];
-      if (!last || !(LIVE || /\.webflow\.io$/.test(location.hostname))) return;
-      var box = document.createElement('div');
-      box.className = 'ob-kennis';
-      box.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:24px';
-      box.innerHTML = '<span class="ob-label">Kennis delen (niet verplicht)</span>' +
-        '<label class="ob-switch"><input type="checkbox" aria-describedby="ob-kd-uitleg"><span class="ob-switch-text">Leden mogen mijn voornaam en e-mailadres zien en mij mailen</span></label>' +
-        '<p class="ob-hint" id="ob-kd-uitleg">Ze zien dit bij de wateren die jij aanklikt met “Ik heb hier gevist”. Alleen als dit aan staat, zie jij ook wie ergens gevist heeft.</p>';
-      // Voornaam pas vragen als iemand meedoet: zonder naam staat er bij anderen alleen 'Lid'.
-      kdVak = document.createElement('div');
-      kdVak.style.cssText = 'display:none;flex-direction:column;gap:6px';
-      kdVak.innerHTML = '<label class="ob-label" for="ob-kd-naam">Je voornaam</label>' +
-        '<input id="ob-kd-naam" type="text" autocomplete="given-name" maxlength="40" aria-describedby="ob-kd-naam-uitleg">' +
-        '<p class="ob-hint" id="ob-kd-naam-uitleg">Zo zien andere leden je.</p>';
-      box.appendChild(kdVak);
-      last.appendChild(box);
-      kd = box.querySelector('input[type="checkbox"]');
-      kdNaam = kdVak.querySelector('input');
+    // ---- Naamscherm (24-12-2026): eerst de voornaam en de vraag over kennis delen, dan pas de begroeting. ----
+    var LIVE = true, kd = null, kdGewijzigd = false, naamEl = null, kdNaam = null;
+    var introTitel = intro && intro.querySelector('.ob-title'), introTitelTekst = introTitel && introTitel.textContent.trim();
+    function naamBuild() {
+      if (!intro) return;
+      var css = document.createElement('style');
+      css.textContent =
+        '.ob-section.ob-is-intro{justify-content:center}' +
+        '.ob-section.ob-is-intro .ob-visual{display:none!important}' +
+        '#onboarding [data-ob="naam"],#onboarding [data-ob="intro"]{text-align:center;align-items:center}' +
+        '#onboarding [data-ob="naam"]>*,#onboarding [data-ob="intro"]>*{max-width:32rem}' +
+        '#onboarding [data-ob="naam"] h1,#onboarding [data-ob="intro"] h1{overflow-wrap:anywhere}' +
+        '#onboarding [data-ob="naam"] h1:focus,#onboarding [data-ob="intro"] h1:focus{outline:none}' +
+        '#onboarding [data-ob="naam"] input[type="text"]{width:100%;margin:0;text-align:center}' +
+        '#onboarding .ob-naam-kd{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:8px;text-align:left}' +
+        '#onboarding .ob-naam-fout{min-height:1.4em;margin:0;color:#FFB59A}' +
+        '#onboarding [data-ob="naam"] .ob-start,#onboarding [data-ob="intro"] .ob-intro-actions{width:100%}';
+      document.head.appendChild(css);
+      naamEl = document.createElement('div');
+      naamEl.className = 'ob-intro';
+      naamEl.setAttribute('data-ob', 'naam');
+      naamEl.innerHTML = '<h1 class="ob-title" tabindex="-1">Welkom bij StekMatch!</h1>' +
+        '<label class="ob-intro-text" for="ob-naam">Voordat we beginnen, willen we graag weten hoe je heet.</label>' +
+        '<input id="ob-naam" type="text" autocomplete="given-name" maxlength="40" placeholder="Je voornaam" aria-required="true" aria-describedby="ob-naam-fout">' +
+        '<p class="ob-naam-fout" id="ob-naam-fout" role="alert"></p>' +
+        (LIVE || /\.webflow\.io$/.test(location.hostname) ? '<div class="ob-naam-kd"><span class="ob-label">Kennis delen (niet verplicht)</span>' +
+          '<label class="ob-switch"><input type="checkbox" aria-describedby="ob-kd-uitleg"><span class="ob-switch-text">Leden mogen mijn voornaam en e-mailadres zien en mij mailen</span></label>' +
+          '<p class="ob-hint" id="ob-kd-uitleg">Ze zien dit bij de wateren die jij aanklikt met “Ik heb hier gevist”. Alleen als dit aan staat, zie jij ook wie ergens gevist heeft.</p></div>' : '') +
+        '<a class="ob-start" href="#" role="button">Volgende</a>';
+      intro.parentNode.insertBefore(naamEl, intro);
+      kdNaam = naamEl.querySelector('#ob-naam');
       var voorbeeld = root.querySelector('[data-field="woonplaats"]');
       if (voorbeeld) kdNaam.className = voorbeeld.className;
-      kdNaam.addEventListener('input', function () { err.textContent = ''; });
-      kd.disabled = true; // tot de huidige stand geladen is
-      kd.addEventListener('change', function () { kdGewijzigd = true; });
+      var fout = naamEl.querySelector('.ob-naam-fout'), verder = naamEl.querySelector('.ob-start');
+      kd = naamEl.querySelector('input[type="checkbox"]');
+      if (kd) {
+        kd.disabled = true; // tot de huidige stand geladen is
+        kd.addEventListener('change', function () { kdGewijzigd = true; });
+      }
+      kdNaam.addEventListener('input', function () { fout.textContent = ''; kdNaam.removeAttribute('aria-invalid'); });
+      kdNaam.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); verder.click(); } });
+      var bezig = false;
+      verder.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (bezig) return;
+        var naam = kdNaam.value.trim(), ms = window.$memberstackDom;
+        if (!naam) { fout.textContent = 'Vul je voornaam in.'; kdNaam.setAttribute('aria-invalid', 'true'); kdNaam.focus(); return; }
+        if (!ms) { fout.textContent = 'Er ging iets mis. Vernieuw de pagina en probeer het opnieuw.'; return; }
+        bezig = true; fout.textContent = ''; verder.textContent = 'Opslaan…';
+        // Meteen opslaan: ook wie daarna op Overslaan klikt, houdt zijn naam en keuze.
+        ms.updateMember({ customFields: { 'first-name': naam } })
+          .then(function () { return kdSave(ms); })
+          .then(function () { toon('intro', true); }, function () { fout.textContent = 'Opslaan lukte niet. Ben je ingelogd? Probeer het opnieuw.'; })
+          .then(function () { bezig = false; verder.textContent = 'Volgende'; });
+      });
+
+      var terug = document.createElement('a');
+      terug.className = 'ob-skip'; terug.href = '#'; terug.setAttribute('role', 'button'); terug.textContent = 'Terug';
+      terug.addEventListener('click', function (e) { e.preventDefault(); toon('naam', true); });
+      var acties = intro.querySelector('.ob-intro-actions');
+      if (acties) acties.appendChild(terug);
+      var kop = intro.querySelector('.ob-eyebrow');
+      if (kop) kop.style.display = 'none';
+      if (introTitel) introTitel.setAttribute('tabindex', '-1');
+    }
+
+    // Alleen schrijven als het lid de schakelaar zelf heeft omgezet.
+    function kdSave(ms) {
+      if (!kd || !kdGewijzigd) return Promise.resolve();
+      return ms.getMemberJSON().then(function (r) {
+        var j = (r && r.data) || {};
+        j.kennis = Object.assign({}, j.kennis, { delen: kd.checked, gevraagd: true }, kd.checked ? { pauze: false, delenVersie: 2, delenSinds: new Date().toISOString() } : {});
+        return ms.updateMemberJSON({ json: j });
+      }).then(function () { kdGewijzigd = false; });
+    }
+
+    // Welk scherm vóór de vragen: 'naam', 'intro' of geen (de vragen zelf).
+    function toon(scherm, focus) {
+      showIntro(scherm === 'intro');
+      if (!naamEl) return;
+      naamEl.style.display = scherm === 'naam' ? 'flex' : 'none';
+      if (scherm === 'naam') [topEl, formEl, bottomEl].forEach(function (el) { if (el) el.style.display = 'none'; });
+      if (scherm === 'intro' && introTitel) {
+        var naam = kdNaam.value.trim();
+        introTitel.textContent = naam ? introTitelTekst + ', ' + naam + '!' : introTitelTekst;
+      }
+      var h = focus && (scherm === 'naam' ? naamEl : intro).querySelector('h1');
+      if (h) h.focus({ preventScroll: true });
     }
 
     if (form) form.addEventListener('submit', function (e) { e.preventDefault(); e.stopImmediatePropagation(); }, true);
@@ -475,7 +536,6 @@
         haLabel.textContent = fmt(toHa(+haMin.value)) + ' ha – ' + maxTxt;
       }
       gbRender();
-      if (kdVak) kdVak.style.display = kd.checked ? 'flex' : 'none';
       steps.forEach(function (s, i) { s.style.display = i === current ? 'flex' : 'none'; });
       bar.style.width = ((current + 1) / steps.length * 100) + '%';
       count.textContent = (current + 1) + '/' + steps.length;
@@ -491,7 +551,6 @@
       if (!ms) { err.textContent = 'Memberstack is niet geladen. Vernieuw de pagina en probeer het opnieuw.'; return; }
       saving = true; err.textContent = ''; next.textContent = 'Opslaan…';
       var fields = collect();
-      if (kd && kd.checked && kdNaam.value.trim()) fields['first-name'] = kdNaam.value.trim();
       gbSave(ms)
         .then(function () { return ms.updateMember({ customFields: fields }); })
         .then(function () { window.location.href = REDIRECT; })
@@ -505,10 +564,7 @@
       e.preventDefault();
       if (saving || !stepValid(current)) return;
       if (current < steps.length - 1) { current++; refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-      else if (kd && kd.checked && !kdNaam.value.trim()) {
-        err.textContent = 'Vul je voornaam in, of zet kennis delen uit.';
-        kdNaam.focus();
-      } else save();
+      else save();
     });
     back.addEventListener('click', function (e) {
       e.preventDefault();
@@ -537,12 +593,12 @@
       }).catch(function () {});
     }
 
-    if (startBtn) startBtn.addEventListener('click', function (e) { e.preventDefault(); current = 0; refresh(); showIntro(false); });
+    if (startBtn) startBtn.addEventListener('click', function (e) { e.preventDefault(); current = 0; refresh(); toon(''); });
 
     gbBuild();
-    kdBuild();
+    naamBuild();
     refresh();
-    showIntro(true);
+    toon(naamEl ? 'naam' : 'intro');
     if (window.$memberstackDom) prefill();
     else document.addEventListener('memberstack.ready', prefill);
     window.addEventListener('load', prefill);
