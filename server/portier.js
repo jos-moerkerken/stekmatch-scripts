@@ -61,7 +61,7 @@ function bord(alle, ik) {
     for (const w of wateren) tel[w] = (tel[w] || 0) + 1;
     if (zelfOpen) personen.push({
       voornaam: String((m.customFields || {})['first-name'] || 'Lid').slice(0, 40),
-      email: m.auth.email, foto: m.profileImage || '', wateren
+      email: m.auth.email, wateren
     });
   }
   return { tel, tips, personen };

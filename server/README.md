@@ -18,5 +18,5 @@ de live secret key bij de Worker en `VERSIE` bijwerken.
 ## Concepttekst privacyverklaring (niet juridisch getoetst)
 > Als je bij een water "Ik heb hier gevist" aanklikt of tips kiest, bewaren we dat bij je account (Memberstack).
 > Tips tonen we zonder naam. Zet je kennis delen aan, dan zien betalende leden die dat ook aan hebben staan je
-> voornaam, eventuele foto en e-mailadres bij de wateren waar je gevist hebt. Uitzetten kan altijd bij
+> voornaam en e-mailadres bij de wateren waar je gevist hebt. Uitzetten kan altijd bij
 > Bewaarde stekken. De controle op lidmaatschap draait bij Cloudflare.

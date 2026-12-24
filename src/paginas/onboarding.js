@@ -346,7 +346,7 @@
     }
 
     // ---- Kennis delen (24-12-2026): vraag in de laatste stap. Alleen staging tot LIVE = true. ----
-    var LIVE = true, kd = null, kdGewijzigd = false;
+    var LIVE = true, kd = null, kdGewijzigd = false, kdVak = null, kdNaam = null;
     function kdBuild() {
       var last = steps[steps.length - 1];
       if (!last || !(LIVE || /\.webflow\.io$/.test(location.hostname))) return;
@@ -355,9 +355,20 @@
       box.style.cssText = 'display:flex;flex-direction:column;gap:8px;margin-top:24px';
       box.innerHTML = '<span class="ob-label">Kennis delen (niet verplicht)</span>' +
         '<label class="ob-switch"><input type="checkbox" aria-describedby="ob-kd-uitleg"><span class="ob-switch-text">Leden mogen mijn voornaam en e-mailadres zien en mij mailen</span></label>' +
-        '<p class="ob-hint" id="ob-kd-uitleg">Ze zien dit (en je foto, als je die hebt) bij de wateren die jij aanklikt met “Ik heb hier gevist”. Alleen als dit aan staat, zie jij ook wie ergens gevist heeft.</p>';
+        '<p class="ob-hint" id="ob-kd-uitleg">Ze zien dit bij de wateren die jij aanklikt met “Ik heb hier gevist”. Alleen als dit aan staat, zie jij ook wie ergens gevist heeft.</p>';
+      // Voornaam pas vragen als iemand meedoet: zonder naam staat er bij anderen alleen 'Lid'.
+      kdVak = document.createElement('div');
+      kdVak.style.cssText = 'display:none;flex-direction:column;gap:6px';
+      kdVak.innerHTML = '<label class="ob-label" for="ob-kd-naam">Je voornaam</label>' +
+        '<input id="ob-kd-naam" type="text" autocomplete="given-name" maxlength="40" aria-describedby="ob-kd-naam-uitleg">' +
+        '<p class="ob-hint" id="ob-kd-naam-uitleg">Zo zien andere leden je.</p>';
+      box.appendChild(kdVak);
       last.appendChild(box);
-      kd = box.querySelector('input');
+      kd = box.querySelector('input[type="checkbox"]');
+      kdNaam = kdVak.querySelector('input');
+      var voorbeeld = root.querySelector('[data-field="woonplaats"]');
+      if (voorbeeld) kdNaam.className = voorbeeld.className;
+      kdNaam.addEventListener('input', function () { err.textContent = ''; });
       kd.disabled = true; // tot de huidige stand geladen is
       kd.addEventListener('change', function () { kdGewijzigd = true; });
     }
@@ -464,6 +475,7 @@
         haLabel.textContent = fmt(toHa(+haMin.value)) + ' ha – ' + maxTxt;
       }
       gbRender();
+      if (kdVak) kdVak.style.display = kd.checked ? 'flex' : 'none';
       steps.forEach(function (s, i) { s.style.display = i === current ? 'flex' : 'none'; });
       bar.style.width = ((current + 1) / steps.length * 100) + '%';
       count.textContent = (current + 1) + '/' + steps.length;
@@ -479,6 +491,7 @@
       if (!ms) { err.textContent = 'Memberstack is niet geladen. Vernieuw de pagina en probeer het opnieuw.'; return; }
       saving = true; err.textContent = ''; next.textContent = 'Opslaan…';
       var fields = collect();
+      if (kd && kd.checked && kdNaam.value.trim()) fields['first-name'] = kdNaam.value.trim();
       gbSave(ms)
         .then(function () { return ms.updateMember({ customFields: fields }); })
         .then(function () { window.location.href = REDIRECT; })
@@ -492,7 +505,10 @@
       e.preventDefault();
       if (saving || !stepValid(current)) return;
       if (current < steps.length - 1) { current++; refresh(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-      else save();
+      else if (kd && kd.checked && !kdNaam.value.trim()) {
+        err.textContent = 'Vul je voornaam in, of zet kennis delen uit.';
+        kdNaam.focus();
+      } else save();
     });
     back.addEventListener('click', function (e) {
       e.preventDefault();
@@ -511,6 +527,7 @@
         prefilled = true;
         ['woonplaats', 'max-km', 'geen-max-km', 'nachtvissen', 'boot']
           .forEach(function (k) { writeField(k, k === 'nachtvissen' && f[k] === 'maakt-niet-uit' ? 'fijn' : f[k]); });
+        if (kdNaam && !kdNaam.value) kdNaam.value = f['first-name'] || '';
         writeGroup('maanden', f['maanden']);
         writeGroup('watertypes', f['watertypes']);
         if (f['min-ha']) haMin.value = toPos(+f['min-ha']);

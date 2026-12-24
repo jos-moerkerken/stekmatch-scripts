@@ -613,7 +613,7 @@
     '.sm-ktips{display:flex;flex-direction:column;gap:8px}.sm-ktips:empty{display:none}' +
     '.sm-kwie{display:flex;flex-direction:column;align-items:flex-start;gap:8px}.sm-kwie:empty{display:none}' +
     '.sm-kmensen{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;width:100%}.sm-kmensen li{display:flex;gap:12px;align-items:center;font-size:14px}.sm-kmensen li div{display:flex;flex-direction:column;min-width:0}' +
-    '.sm-kmensen img,.sm-kmensen li>span{width:40px;height:40px;flex-shrink:0;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;background:#302D28;color:#FAF6F1;font-weight:800}' +
+    '.sm-kmensen li>span{width:40px;height:40px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#302D28;color:#FAF6F1;font-weight:800}' +
     '.sm-kmensen a{color:#302D28;text-decoration:underline;overflow-wrap:anywhere;min-height:24px}' +
     '.sm-ksein{margin:0;width:100%;font-size:14px;font-weight:600;line-height:1.45}.sm-ksein[hidden]{display:none}' +
     '.sm-krow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
@@ -646,12 +646,23 @@
     d.showModal();
     return d;
   }
+  function voornaam() { return String(((X.state.member || {}).customFields || {})['first-name'] || '').trim(); }
   function optIn(title, intro, then) {
-    var d = dialog(title, '<p>' + esc(intro) + '</p><p><b>Andere leden zien dan je voornaam, eventuele foto en e-mailadres</b> bij de wateren die jij aanklikt met “Ik heb hier gevist”, en kunnen je mailen. Uitzetten of pauzeren kan altijd bij Bewaarde stekken; je gegevens verdwijnen dan van het prikbord.</p>' +
+    var vraagNaam = !voornaam() ? '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600">Je voornaam (zo zien andere leden je)' +
+      '<input type="text" data-naam autocomplete="given-name" maxlength="40" style="min-height:44px;box-sizing:border-box;border:1px solid #8A7F72;border-radius:12px;padding:8px 12px;font:inherit;font-size:16px;background:#fff;color:#302D28"></label>' +
+      '<p class="sm-kmsg" role="alert"></p>' : '';
+    var d = dialog(title, '<p>' + esc(intro) + '</p><p><b>Andere leden zien dan je voornaam en e-mailadres</b> bij de wateren die jij aanklikt met “Ik heb hier gevist”, en kunnen je mailen. Uitzetten of pauzeren kan altijd bij Bewaarde stekken; je gegevens verdwijnen dan van het prikbord.</p>' + vraagNaam +
       '<div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="meedoen">Ik doe mee</button><button type="button" class="sm-k" data-k="sluit">Niet nu</button></div>');
     data().gevraagd = true; save();
     d.querySelector('[data-k="meedoen"]').addEventListener('click', function () {
-      zet({ delen: true, pauze: false, delenVersie: VERSIE_TOESTEMMING, delenSinds: new Date().toISOString() }).then(function (ok) { d.close(); if (ok && then) then(); });
+      var veld = d.querySelector('[data-naam]'), naam = veld ? veld.value.trim() : '', fout = d.querySelector('.sm-kmsg');
+      if (veld && !naam) { fout.textContent = 'Vul eerst je voornaam in.'; veld.focus(); return; }
+      var naamOpslaan = naam ? window.$memberstackDom.updateMember({ customFields: { 'first-name': naam } }).then(function () {
+        var m = X.state.member || (X.state.member = {}); (m.customFields || (m.customFields = {}))['first-name'] = naam;
+      }) : Promise.resolve();
+      naamOpslaan.then(function () {
+        return zet({ delen: true, pauze: false, delenVersie: VERSIE_TOESTEMMING, delenSinds: new Date().toISOString() }).then(function (ok) { d.close(); if (ok && then) then(); });
+      }, function () { fout.textContent = 'Opslaan lukte niet. Probeer het opnieuw.'; });
     });
   }
 
@@ -703,8 +714,7 @@
         var ik = ((X.state.member || {}).customFields || {})['first-name'] || '';
     var href = 'mailto:' + mail + '?subject=' + encodeURIComponent('Vraag over ' + w.naam + ' via StekMatch') +
       '&body=' + encodeURIComponent('Hoi ' + naam + ',\n\nIk zag op StekMatch dat je bij ' + w.naam + ' gevist hebt en ik heb hier wat vragen over:\n– \n\nAlvast bedankt!\n' + ik);
-    var foto = /^https:\/\//.test(v.foto || '') ? '<img src="' + esc(v.foto) + '" alt="" referrerpolicy="no-referrer">' : '<span aria-hidden="true">' + esc(naam.charAt(0).toUpperCase()) + '</span>';
-    return '<li>' + foto + '<div><b>' + esc(naam) + '</b><a href="' + esc(href) + '">' + esc(mail) + '</a></div></li>';
+    return '<li><span aria-hidden="true">' + esc(naam.charAt(0).toUpperCase()) + '</span>' + '<div><b>' + esc(naam) + '</b><a href="' + esc(href) + '">' + esc(mail) + '</a></div></li>';
   }
 
   // ---- Weergave ----
@@ -797,7 +807,9 @@
     var what = e.target.getAttribute && e.target.getAttribute('data-k');
     var aan = e.target.checked, box = e.target.closest('.sm-kbox');
     var terug = function (ok) { if (!ok && box) { box._sig = ''; paint(); } };
-    if (what === 'delen') zet(aan ? { delen: true, gevraagd: true, delenVersie: VERSIE_TOESTEMMING, delenSinds: new Date().toISOString() } : { delen: false, gevraagd: true }).then(terug);
+    // Zonder voornaam eerst vragen; het vinkje gaat pas aan als die is opgeslagen.
+    if (what === 'delen' && aan && !voornaam()) { e.target.checked = false; optIn('Kennis delen', 'Hoe mogen andere leden je noemen?'); }
+    else if (what === 'delen') zet(aan ? { delen: true, gevraagd: true, delenVersie: VERSIE_TOESTEMMING, delenSinds: new Date().toISOString() } : { delen: false, gevraagd: true }).then(terug);
     else if (what === 'pauze') zet({ pauze: aan }).then(terug);
   });
 
