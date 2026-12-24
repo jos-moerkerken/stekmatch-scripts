@@ -346,7 +346,7 @@
     }
 
     // ---- Kennis delen (24-12-2026): vraag in de laatste stap. Alleen staging tot LIVE = true. ----
-    var LIVE = false, kd = null, kdGewijzigd = false;
+    var LIVE = true, kd = null, kdGewijzigd = false;
     function kdBuild() {
       var last = steps[steps.length - 1];
       if (!last || !(LIVE || /\.webflow\.io$/.test(location.hostname))) return;

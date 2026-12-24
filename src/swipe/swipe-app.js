@@ -556,7 +556,7 @@
  */
 (function () {
   try {
-  var LIVE = false;
+  var LIVE = true;
   var STAGING = /\.webflow\.io$/.test(location.hostname);
   var DEMO = STAGING && /[?&]sm-contact=demo/.test(location.search);
   if (!LIVE && !STAGING) return;
