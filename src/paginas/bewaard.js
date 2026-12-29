@@ -126,10 +126,10 @@
     return list.length + (list.length === 1 ? ' verslag' : ' verslagen');
   }
   function deco(a) {
-    var w = a._w, m = a.querySelector('.sm-tmeta2'); if (!w || !m || m.querySelector('.sm-tvid')) return;
+    var w = a._w, m = a.querySelector('.sm-tmeta2'); if (!w || !m || m.querySelector('.sm-tvtxt')) return;
     var list = pick(w.id); if (!list.length) return;
     var b = document.createElement('span');
-    b.className = 'sm-tvid';
+    b.className = 'sm-tvtxt';
     b.textContent = (m.textContent ? ' · ' : '') + label(list);
     m.appendChild(b);
   }
