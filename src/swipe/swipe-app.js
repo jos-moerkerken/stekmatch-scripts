@@ -917,7 +917,10 @@
     var html = document.documentElement;
     oudeOverflow = html.style.overflow; html.style.overflow = 'hidden';
     box.hidden = false; input.focus();
-    haal();
+    if (member) return haal();
+    // Geklikt voordat Memberstack antwoordde: eerst het lid afwachten (nodig voor de labels).
+    status.textContent = 'Wateren ophalen…';
+    klaar.then(function () { member = member || { customFields: {} }; if (box.isConnected) haal(); });
   }
   function sluit() {
     box.hidden = true; document.documentElement.style.overflow = oudeOverflow;
@@ -1009,10 +1012,13 @@
     }
   }
 
-  Z.waitMs().then(function () { return window.$memberstackDom.getCurrentMember(); }).then(function (r) {
-    member = r && r.data;
-    if (!member || !betaald(member)) return;
-    Z.state.member = Z.state.member || member;
+  // De knop staat meteen in de balk als dit lid de vorige keer een actief plan had; anders sprong hij
+  // er op elke pagina later in. De controle bij Memberstack loopt daarna en haalt hem zo nodig weg.
+  var ONTHOUD = 'sm-zoeken', klaar;
+  function onthoud(aan) { try { if (aan) localStorage.setItem(ONTHOUD, '1'); else localStorage.removeItem(ONTHOUD); } catch (e) {} }
+  function eerder() { try { return localStorage.getItem(ONTHOUD) === '1'; } catch (e) { return false; } }
+  function toon() {
+    if (trigger) return;
     stijl();
     trigger = document.createElement('button');
     trigger.type = 'button'; trigger.className = 'sm-zknop';
@@ -1021,7 +1027,17 @@
     trigger.addEventListener('click', open);
     plaatsKnop();
     window.matchMedia('(max-width: 991px)').addEventListener('change', plaatsKnop);
+  }
+
+  klaar = Z.waitMs().then(function () { return window.$memberstackDom.getCurrentMember(); }).then(function (r) {
+    member = r && r.data;
+    var mag = !!member && betaald(member);
+    onthoud(mag);
+    if (!mag) { if (trigger) { trigger.remove(); if (box) box.remove(); } return; }
+    Z.state.member = Z.state.member || member;
+    toon();
   }).catch(function (e) { console.warn('[StekMatch] Zoeken niet gestart', e); });
+  if (eerder()) toon();
   } catch (e) {
     console.error('[StekMatch] Zoeken in navigatiebalk', e);
   }
