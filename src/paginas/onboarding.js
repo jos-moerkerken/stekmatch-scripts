@@ -422,7 +422,7 @@
         '<li>Leden die ook delen, zien daar je voornaam en e-mailadres en kunnen je mailen met een vraag.</li>' +
         '<li>Jij ziet dan ook wie daar gevist heeft, en kunt hen mailen.</li>' +
         '<li>Zet je dit niet aan, dan zie je alleen hoeveel leden ergens gevist hebben, niet wie.</li>' +
-        '<li>Uitzetten of pauzeren kan altijd bij Bewaarde stekken.</li></ul>' +
+        '<li>Uitzetten kan altijd bij Mijn account.</li></ul>' +
         '<label class="ob-switch"><input type="checkbox"><span class="ob-switch-text">Leden mogen mijn voornaam en e-mailadres zien en mij mailen</span></label>' +
         '<p class="ob-naam-fout" role="alert"></p>' +
         '<a class="ob-start" href="#" role="button">Laat mijn wateren zien</a>' +

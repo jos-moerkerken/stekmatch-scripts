@@ -488,7 +488,7 @@
   else if (act === 'reset') { state.seen = []; saveJSON().catch(function () {}); buildDeck(); renderSwipe(); }
   else if (act === 'remove') { var id = a.getAttribute('data-id'); state.saved = state.saved.filter(function (x) { return x !== id; }); saveJSON().catch(function () {}); renderSaved(); }
   else if (act === 'more') { var w = state.waters.filter(function (x) { return x.id === a.getAttribute('data-id'); })[0]; if (w) openDetail(w); }
-  else if (act === 'view') { state.view = a.getAttribute('data-view'); renderSaved(); }
+  else if (act === 'view') { state.view = a.getAttribute('data-view'); renderSaved(); var v = root.querySelector('[data-view="' + state.view + '"]'); if (v) v.focus(); }
   });
   document.addEventListener('keydown', function (e) {
   if (MODE !== 'swipe' || document.querySelector('.sm-sheet')) return;
@@ -511,15 +511,14 @@
   var list = window.SMFilter ? window.SMFilter.apply(all) : all;
   var view = state.view || 'kaarten';
   var head = el('div', 'sm-head');
-  head.innerHTML = '<h1 class="sm-h1">Bewaarde stekken</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-  (all.length ? '<div class="sm-toggle" role="group" aria-label="Weergave"><button type="button" data-act="view" data-view="kaarten" aria-pressed="' + (view === 'kaarten') + '">Kaarten</button><button type="button" data-act="view" data-view="vergelijk" aria-pressed="' + (view === 'vergelijk') + '">Vergelijken</button></div>' : '') +
-  '<a class="sm-chip" href="' + SWIPE_URL + '">← Verder swipen</a></div>';
+  head.innerHTML = '<div><h1 class="sm-h1">Bewaarde stekken</h1>' + (all.length ? '<p class="sm-sub" role="status">' + (list.length < all.length ? list.length + ' van ' + all.length + ' wateren' : all.length + (all.length === 1 ? ' water' : ' wateren')) + '</p>' : '') + '</div>' +
+  (all.length ? '<div class="sm-headact"><a class="sm-back" href="' + SWIPE_URL + '">← Verder swipen</a><div class="sm-toggle" role="group" aria-label="Weergave"><button type="button" data-act="view" data-view="kaarten" aria-pressed="' + (view === 'kaarten') + '">Kaarten</button><button type="button" data-act="view" data-view="vergelijk" aria-pressed="' + (view === 'vergelijk') + '">Vergelijken</button></div></div>' : '');
   wrap.appendChild(head);
   if (all.length && window.SMFilter) wrap.appendChild(window.SMFilter.bar(all, list));
   if (all.length && !list.length) {
   wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Geen wateren met deze filters</h2><p>Pas de filters aan of wis ze om al je bewaarde wateren te zien.</p><button type="button" class="sm-btn" data-smf="reset">Filters wissen</button>'));
   } else if (!list.length) {
-  wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Nog niets bewaard</h2><p>Swipe naar rechts op een water dat je ziet zitten, dan verschijnt het hier.</p><a class="sm-btn" href="' + SWIPE_URL + '">Start met swipen</a>'));
+  wrap.appendChild(el('div', 'sm-empty', '<h2 class="sm-h1" style="font-size:26px">Nog niets bewaard</h2><p>Swipe naar rechts om een water te bewaren.</p><a class="sm-btn" href="' + SWIPE_URL + '">Vind een stek</a>'));
   } else if (view === 'vergelijk') {
   var rv = function (v) { return v === 'ja' ? '✓ Toegestaan' : v === 'nee' ? '✕ Verboden' : '? Onbekend'; };
   var rows = [['Departement', function (w) { return esc(w.dep) + ' (' + esc(w.nr) + ')'; }], ['Afstand', function (w) { return w.km != null ? '≈ ' + Math.round(w.km) + ' km · ' + driveText(w.km) : 'onbekend'; }], ['Type', function (w) { return esc(TYPE_LABEL[w.type] || w.type); }], ['Oppervlak', function (w) { return w.ha != null ? fmt(w.ha) + ' ha' : '–'; }], ['Nacht', function (w) { return esc(nightShort(w)); }], ['Seizoen', function (w) { return w.seizoen.length && w.seizoen.length < 12 ? esc(monthsText(w.seizoen)) : 'hele jaar'; }], ['Rubberboot', function (w) { return rv(w.rubberboot); }], ['Voerboot', function (w) { return rv(w.voerboot); }], ['Elektromotor', function (w) { return rv(w.elektromotor); }], ['Benzinemotor', function (w) { return rv(w.verbrandingsmotor); }], ['Regels', function (w) { var k = keyRules(w); return k.length ? k.map(esc).join('<br>') : '–'; }], ['Let op', function (w) { return esc(w.status || '–'); }]];
@@ -588,7 +587,7 @@
   var VERSIE_TOESTEMMING = 2;
   var X = window.SMX, esc = X.esc;
   var TIPS = { voerboot: 'Voerboot handig', bereikbaar: 'Makkelijk te bereiken', parkeren: 'Parkeren bij het water', rustig: 'Rustig', druk: 'Druk', obstakels: 'Veel obstakels' };
-  var bord = { tel: {}, tips: {}, personen: [] }, listOpen = false;
+  var bord = { tel: {}, tips: {}, personen: [] };
 
   function data() {
     var k = X.state.json.kennis || (X.state.json.kennis = {});
@@ -625,12 +624,15 @@
     '.sm-k{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}' +
     '.sm-k[aria-pressed=true]{background:#FAF6F1;border-color:#302D28;color:#302D28}' +
     '.sm-k.is-primary{background:#BD3F12;border-color:#BD3F12;color:#FAF6F1}' +
-    '.sm-k:focus-visible,.sm-kbox input:focus-visible,.sm-klink:focus-visible{outline:2px solid #FAF6F1;outline-offset:2px}' +
+    '.sm-k:focus-visible{outline:2px solid #FAF6F1;outline-offset:2px}' +
     '.sm-kdlg .sm-k:focus-visible,.sm-kdlg textarea:focus-visible,.sm-ksheet .sm-k:focus-visible,.sm-app .sm-tile2 .sm-k:focus-visible{outline:2px solid #302D28;outline-offset:2px}' +
     '.sm-k[aria-disabled=true]{opacity:.6;cursor:default}' +
     '.sm-ksheet .sm-k[aria-pressed=true]{background:#302D28;color:#FAF6F1}' +
     '.sm-kfout{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;display:flex;gap:12px;align-items:center;padding:10px 16px;border-radius:999px;background:#302D28;color:#FAF6F1;font-size:14px;white-space:nowrap}.sm-kfout[hidden]{display:none}' +
-    '.sm-app .sm-tile2 .sm-k{color:#302D28;min-height:38px;font-size:13px}.sm-app .sm-tile2 .sm-k[aria-pressed=true]{background:#302D28;color:#FAF6F1}' +
+    '.sm-app .sm-tile2 .sm-k{min-height:44px;padding:0;border:0;gap:10px;color:#FAF6F1;font-size:14px;text-align:left}' +
+    '.sm-app .sm-tile2 .sm-k:before{content:"";flex:0 0 22px;width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:1.5px solid #8B857C}' +
+    '.sm-app .sm-tile2 .sm-k[aria-pressed=true]{background:transparent;color:#FAF6F1}' +
+    '.sm-app .sm-tile2 .sm-k[aria-pressed=true]:before{content:"✓";display:flex;align-items:center;justify-content:center;border-color:#7FC08A;background:#7FC08A;color:#1D1C1A;font-size:13px;font-weight:800}' +
     '.sm-ktips{display:flex;flex-direction:column;gap:8px}.sm-ktips:empty{display:none}' +
     '.sm-kwie{display:flex;flex-direction:column;align-items:flex-start;gap:8px}.sm-kwie:empty{display:none}' +
     '.sm-kmensen{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px;width:100%}.sm-kmensen li{display:flex;gap:12px;align-items:center;font-size:14px}.sm-kmensen li div{display:flex;flex-direction:column;min-width:0}' +
@@ -638,12 +640,9 @@
     '.sm-kmensen a{color:#302D28;text-decoration:underline;overflow-wrap:anywhere;min-height:24px}' +
     '.sm-ksein{margin:0;width:100%;font-size:14px;font-weight:600;line-height:1.45}.sm-ksein[hidden]{display:none}' +
     '.sm-krow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}' +
+    '.sm-app .sm-tile2 .sm-kacts{flex-direction:column;align-items:flex-start;gap:0;min-width:0}.sm-app .sm-tile2 .sm-ksein{width:auto;font-size:12px;font-weight:500;color:#BDB6AC;padding-left:32px}' +
     '.sm-ksheet{display:flex;flex-direction:column;gap:12px;background:rgba(48,45,40,.05);border-radius:16px;padding:14px 16px;color:#302D28;text-align:left}' +
     '.sm-ksheet p{margin:0;font-size:14px;line-height:1.5}' +
-    '.sm-kbox{border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;color:var(--cream)}' +
-    '.sm-kbox h2{margin:0;font-size:18px;font-weight:800;color:var(--cream)}.sm-kbox p{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}' +
-    '.sm-kbox label{display:flex;gap:10px;align-items:center;font-size:14px;min-height:32px;cursor:pointer}.sm-kbox input{-webkit-appearance:auto;appearance:auto;flex:0 0 20px;width:20px;height:20px;margin:0;accent-color:#BD3F12}' +
-    '.sm-klink{align-self:flex-start;background:none;border:0;padding:4px 0;color:inherit;font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;min-height:28px}' +
     '.sm-kdlg{border:0;border-radius:24px;padding:0;width:min(480px,calc(100vw - 24px));max-height:92vh;background:#FAF6F1;color:#302D28;font-family:inherit}' +
     '.sm-kdlg::backdrop{background:rgba(15,13,11,.55)}' +
     '.sm-kin{display:flex;flex-direction:column;gap:14px;padding:20px}' +
@@ -672,7 +671,7 @@
     var vraagNaam = !voornaam() ? '<label style="display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600">Je voornaam (zo zien andere leden je)' +
       '<input type="text" data-naam autocomplete="given-name" maxlength="40" style="min-height:44px;box-sizing:border-box;border:1px solid #8A7F72;border-radius:12px;padding:8px 12px;font:inherit;font-size:16px;background:#fff;color:#302D28"></label>' +
       '<p class="sm-kmsg" role="alert"></p>' : '';
-    var d = dialog(title, '<p>' + esc(intro) + '</p><p><b>Andere leden zien dan je voornaam en e-mailadres</b> bij de wateren die jij aanklikt met “Ik heb hier gevist”, en kunnen je mailen. Uitzetten of pauzeren kan altijd bij Bewaarde stekken; je gegevens verdwijnen dan van het prikbord.</p>' + vraagNaam +
+    var d = dialog(title, '<p>' + esc(intro) + '</p><p><b>Andere leden zien dan je voornaam en e-mailadres</b> bij de wateren die jij aanklikt met “Ik heb hier gevist”, en kunnen je mailen. Uitzetten kan altijd bij Mijn account; je gegevens verdwijnen dan van het prikbord.</p>' + vraagNaam +
       '<div class="sm-krow"><button type="button" class="sm-k is-primary" data-k="meedoen">Ik doe mee</button><button type="button" class="sm-k" data-k="sluit">Niet nu</button></div>');
     data().gevraagd = true; save();
     d.querySelector('[data-k="meedoen"]').addEventListener('click', function () {
@@ -748,23 +747,9 @@
     if (card && w && !card.querySelector('.sm-kacts')) { var f = card.querySelector('.sm-facts'); if (f) f.after(row(w.id)); }
     [].forEach.call(root.querySelectorAll('.sm-tile2'), function (a) {
       if (!a._w || a.querySelector('.sm-kacts')) return;
-      var at = a.querySelector('.sm-tile-actions'); if (at) at.before(row(a._w.id));
+      var at = a.querySelector('.sm-tfoot'); if (at) at.prepend(row(a._w.id));
     });
-    var head = root.querySelector('.sm-head');
-    if (MODE === 'bewaard' && head && !root.querySelector('.sm-kbox')) { var box = document.createElement('section'); box.className = 'sm-kbox'; box.setAttribute('aria-label', 'Kennis delen'); head.after(box); fillBox(box); }
     paint();
-  }
-  function fillBox(box) {
-    var k = data(), ids = Object.keys(k.geweest).filter(water);
-    var focus = document.activeElement && box.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
-    box.innerHTML = '<h2>Kennis delen</h2>' +
-      '<label><input type="checkbox" data-k="delen"' + (deelt(k) ? ' checked' : '') + '>Andere leden mogen mijn voornaam en e-mailadres zien en mij mailen</label>' +
-      (deelt(k) ? '<label><input type="checkbox" data-k="pauze"' + (k.pauze ? ' checked' : '') + '>Even geen vragen (pauze)</label>' : '') +
-      '<p>' + (deelt(k) ? 'Alleen bij wateren met “Ik heb hier gevist”.' : 'Uit: niemand ziet je gegevens, en jij ziet niet wie ergens gevist heeft.') + '</p>' +
-      (ids.length ? '<button type="button" class="sm-klink" data-k="lijst" aria-expanded="' + listOpen + '">Hier gevist: ' + ids.length + (ids.length === 1 ? ' water' : ' wateren') + '</button>' +
-        (listOpen ? '<div class="sm-krow">' + ids.map(function (id) { return '<button type="button" class="sm-k" data-act="more" data-id="' + esc(id) + '">' + esc(water(id).naam) + '</button>'; }).join('') + '</div>' : '')
-        : '<p>Nog geen wateren. Klik bij een water op “Ik heb hier gevist”.</p>');
-    if (focus) { var f = box.querySelector('[data-k="' + focus + '"]'); if (f) f.focus(); }
   }
   function sheet(s) {
     var inner = s.querySelector('.sm-sheet-in'), id = s.getAttribute('data-id');
@@ -777,12 +762,15 @@
   function paint() {
     var k = data();
     [].forEach.call(document.querySelectorAll('[data-k="geweest"]'), function (b) {
-      var on = !!k.geweest[b.getAttribute('data-id')], t = on ? '✓ Ik heb hier gevist' : 'Ik heb hier gevist';
+      var id = b.getAttribute('data-id'), on = !!k.geweest[id], t = on ? '✓ Ik heb hier gevist' : 'Ik heb hier gevist';
+      if (b.closest('.sm-tile2')) { var m = Number(eigen(bord.tel, id)) || 0; t = on ? 'Hier gevist' + (m ? ' · jij en ' + m + (m === 1 ? ' lid' : ' leden') : '') : 'Ik heb hier gevist'; }
       if (b.textContent !== t) b.textContent = t;
       b.setAttribute('aria-pressed', on);
     });
     [].forEach.call(document.querySelectorAll('[data-tel]'), function (e) {
-      var n = Number(eigen(bord.tel, e.getAttribute('data-tel'))) || 0, t = n ? aantal(n) : '';
+      var id = e.getAttribute('data-tel'), n = Number(eigen(bord.tel, id)) || 0;
+      if (e.closest('.sm-tile2') && k.geweest[id]) n = 0; // staat dan al in de knop
+      var t = n ? aantal(n) : '';
       if (e.textContent !== t) e.textContent = t;
       e.hidden = !n;
     });
@@ -806,8 +794,6 @@
         (k.geweest[id] ? '<p>Wat viel je op? Je tips worden zonder naam getoond.</p><div class="sm-krow" role="group" aria-label="Jouw tips">' + Object.keys(TIPS).map(function (t) { return '<button type="button" class="sm-k" data-k="tip" data-tip="' + t + '" aria-pressed="' + (mine.indexOf(t) > -1) + '">' + (mine.indexOf(t) > -1 ? '✓ ' : '') + TIPS[t] + '</button>'; }).join('') + '</div>' : '');
       if (focus) { var f = box.querySelector('[data-tip="' + focus + '"]'); if (f) f.focus(); }
     });
-    var kb = root.querySelector('.sm-kbox');
-    if (kb) { var sig = JSON.stringify([deelt(k), k.pauze, Object.keys(k.geweest), listOpen]); if (kb._sig !== sig) { kb._sig = sig; fillBox(kb); } }
   }
 
   document.addEventListener('click', function (e) {
@@ -817,23 +803,12 @@
     else if (what === 'hervat') zet({ pauze: false });
     else if (what === 'opnieuw') save(true);
     else if (what === 'aanzetten') optIn('Kennis delen', 'Zien wie hier gevist heeft kan als anderen jou ook mogen mailen.');
-    else if (what === 'lijst') { listOpen = !listOpen; paint(); }
     else if (what === 'tip') {
       var id = b.closest('.sm-ksheet').getAttribute('data-id'), list = k.tips[id] || [], t = b.getAttribute('data-tip');
       k.tips[id] = list.indexOf(t) > -1 ? list.filter(function (x) { return x !== t; }) : list.concat(t);
       save();
     }
   });
-  document.addEventListener('change', function (e) {
-    var what = e.target.getAttribute && e.target.getAttribute('data-k');
-    var aan = e.target.checked, box = e.target.closest('.sm-kbox');
-    var terug = function (ok) { if (!ok && box) { box._sig = ''; paint(); } };
-    // Zonder voornaam eerst vragen; het vinkje gaat pas aan als die is opgeslagen.
-    if (what === 'delen' && aan && !voornaam()) { e.target.checked = false; optIn('Kennis delen', 'Hoe mogen andere leden je noemen?'); }
-    else if (what === 'delen') zet(aan ? { delen: true, gevraagd: true, delenVersie: VERSIE_TOESTEMMING, delenSinds: new Date().toISOString() } : { delen: false, gevraagd: true }).then(terug);
-    else if (what === 'pauze') zet({ pauze: aan }).then(terug);
-  });
-
   new MutationObserver(function () { if (X.state.waters.length) decorate(); }).observe(root, { childList: true, subtree: true });
   var loaded = false;
   new MutationObserver(function (ms) {
@@ -1049,5 +1024,257 @@
   }).catch(function (e) { console.warn('[StekMatch] Zoeken niet gestart', e); });
   } catch (e) {
     console.error('[StekMatch] Zoeken in navigatiebalk', e);
+  }
+})();
+
+/*
+ * Mijn account (29-12-2026): eigen pagina /account in plaats van de Memberstack-popup.
+ * Rendert in <main data-sm-account>. Op alle andere pagina's sturen de links "Mijn account" hierheen.
+ */
+(function () {
+  try {
+  var URL_ = '/account';
+  // De links in de navigatie openden de popup; die gaan nu naar /account.
+  [].forEach.call(document.querySelectorAll('a[data-ms-modal="profile"]'), function (a) {
+    if (!a.closest('[data-sm-account]')) a.setAttribute('href', URL_);
+  });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-ms-modal="profile"]');
+    if (!a || a.closest('[data-sm-account]')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    location.href = URL_;
+  }, true);
+
+  var root = document.querySelector('[data-sm-account]'), Z = window.SMZ;
+  if (!root || !Z) return;
+  var esc = Z.esc, VERSIE_TOESTEMMING = 2;
+  var member, kennis = {}, kennisFout = false;
+  function ms() { return window.$memberstackDom; }
+
+  var css = document.createElement('style');
+  css.textContent =
+    '.sm-acc{max-width:1168px;margin:0 auto;padding:48px 24px 96px;color:#FAF6F1;font-family:inherit}.sm-acc *{box-sizing:border-box}' +
+    '.sm-acc [hidden],.sm-adlg [hidden]{display:none!important}' +
+    '.sm-acc h1{margin:0;font-family:"Plus Jakarta Sans",sans-serif;font-size:40px;line-height:1.1;font-weight:800;letter-spacing:-.02em;color:#FAF6F1}' +
+    '.sm-alay{display:flex;gap:80px;align-items:flex-start;justify-content:center}' +
+    '.sm-anav{position:sticky;top:120px;flex:0 0 208px;display:flex;flex-direction:column;gap:4px}' +
+    '.sm-anav a{display:block;padding:12px 16px;border-radius:999px;color:#D3C8BC;font-size:14px;font-weight:600;text-decoration:none}' +
+    '.sm-anav a:hover{color:#FAF6F1;background:rgba(250,246,241,.06)}.sm-anav a[aria-current=true]{background:#2D2A26;color:#FAF6F1}' +
+    '.sm-acol{flex:0 1 720px;min-width:0;display:flex;flex-direction:column;gap:24px}' +
+    '.sm-acard{background:#262421;border:1px solid #4E4A43;border-radius:16px;padding:32px;display:flex;flex-direction:column;gap:20px;scroll-margin-top:120px}' +
+    '.sm-acard h2{margin:0;font-size:22px;font-weight:800;color:#FAF6F1}' +
+    '.sm-acard p,.sm-aalert p{margin:0;font-size:14px;line-height:1.55;color:#D3C8BC}' +
+    '.sm-acard p.sm-ahelp{font-size:13px;color:#BDB6AC}' +
+    '.sm-afield{display:flex;flex-direction:column;gap:8px}.sm-afield label{margin:0;font-size:14px;font-weight:600;color:#FAF6F1}' +
+    '.sm-acc input[type=text],.sm-acc input[type=email]{width:100%;height:48px;margin:0;padding:0 16px;border-radius:12px;border:1px solid #8B857C;background:#1D1C1A;color:#FAF6F1;font:inherit;font-size:16px}' +
+    '.sm-acc input[readonly]{color:#D3C8BC;border-color:#4E4A43}' +
+    '.sm-arow{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.sm-arow.is-split{justify-content:space-between}' +
+    '.sm-ab{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 20px;border-radius:999px;border:1px solid #8B857C;background:transparent;color:#FAF6F1;font:inherit;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}' +
+    '.sm-ab:hover{background:rgba(250,246,241,.08);color:#FAF6F1}.sm-ab.is-primary{background:#BD3F12;border-color:#BD3F12;color:#fff}.sm-ab.is-primary:hover{background:#9E340E}' +
+    '.sm-ab[aria-disabled=true],.sm-ab:disabled{opacity:.55;cursor:default}' +
+    '.sm-al{display:inline-flex;align-items:center;min-height:24px;color:#FAF6F1;font-size:14px;text-decoration:underline;text-underline-offset:3px}.sm-al:hover{color:#FAF6F1}.sm-al.is-dim{color:#BDB6AC}' +
+    '.sm-ahr{height:1px;background:#4E4A43;border:0;margin:0}' +
+    '.sm-aswitch{display:flex;justify-content:space-between;align-items:center;gap:16px}.sm-aswitch b{display:block;font-size:16px;color:#FAF6F1;margin-bottom:4px}' +
+    '.sm-atog{flex:0 0 48px;width:48px;height:28px;padding:0;border:0;border-radius:999px;background:#6A655D;position:relative;cursor:pointer}' +
+    '.sm-atog:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#FAF6F1;transition:left .15s}' +
+    '.sm-atog[aria-checked=true]{background:#BD3F12}.sm-atog[aria-checked=true]:after{left:23px}.sm-atog:disabled{opacity:.55;cursor:default}' +
+    '.sm-atog:before{content:"";position:absolute;inset:-8px}' +
+    '.sm-astat{font-size:14px;font-weight:600;min-height:0}.sm-astat:empty{display:none}.sm-astat.is-ok{color:#7FC08A}.sm-astat.is-err{color:#FF9A7A}' +
+    '.sm-aalert{border:1px solid #FF9A7A;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;background:#262421}' +
+    '.sm-aalert b{color:#FAF6F1}' +
+    '.sm-acc a:focus-visible,.sm-acc button:focus-visible,.sm-acc input:focus-visible{outline:2px solid #FAF6F1;outline-offset:2px}' +
+    '.sm-askel{height:180px;border-radius:16px;background:#262421;animation:sm-ap 1.2s ease-in-out infinite alternate}@keyframes sm-ap{to{opacity:.5}}' +
+    '@media (prefers-reduced-motion:reduce){.sm-askel{animation:none}}' +
+    '.sm-adlg{box-sizing:border-box;border:0;border-radius:24px;padding:24px;width:min(440px,calc(100vw - 24px));max-height:92vh;background:#FAF6F1;color:#302D28;font-family:inherit}' +
+    '.sm-adlg::backdrop{background:rgba(15,13,11,.6)}.sm-adlg form{display:flex;flex-direction:column;gap:16px;margin:0}' +
+    '.sm-adlg h2{margin:0;font-size:22px;font-weight:800;color:#302D28}.sm-adlg p{margin:0;font-size:14px;line-height:1.5}' +
+    '.sm-adlg label{display:flex;flex-direction:column;gap:6px;margin:0;font-size:14px;font-weight:600}' +
+    '.sm-adlg input{height:48px;box-sizing:border-box;padding:0 14px;border-radius:12px;border:1px solid #8A7F72;background:#fff;color:#302D28;font:inherit;font-size:16px}' +
+    '.sm-adlg .sm-ab{color:#302D28}.sm-adlg .sm-ab.is-primary{color:#fff}.sm-adlg .sm-ab:hover{background:rgba(48,45,40,.08)}.sm-adlg .sm-ab.is-primary:hover{background:#9E340E}' +
+    '.sm-adlg input:focus-visible,.sm-adlg button:focus-visible{outline:2px solid #302D28;outline-offset:2px}' +
+    '.sm-adlg .sm-afout{font-weight:700;color:#9A3110}.sm-adlg .sm-afout:empty{display:none}' +
+    '@media (max-width:899px){.sm-anav{display:none}.sm-acc{padding:32px 16px 64px}.sm-acc h1{font-size:32px}.sm-acard{padding:20px}}';
+  document.head.appendChild(css);
+
+  function wrap(inner) { root.innerHTML = '<div class="sm-acc"><div class="sm-alay">' + inner + '</div></div>'; }
+  wrap('<div class="sm-acol" aria-busy="true"><h1>Mijn account</h1><div class="sm-askel"></div><div class="sm-askel"></div></div>');
+
+  function velden() { return (member && member.customFields) || {}; }
+  function voornaam() { return String(velden()['first-name'] || '').trim(); }
+  function naam() { return [voornaam(), String(velden()['last-name'] || '').trim()].filter(Boolean).join(' '); }
+  function deelt() { return kennis.delen === true && kennis.delenVersie === VERSIE_TOESTEMMING && !kennis.pauze; }
+  function heeftGoogle() { return ((member.auth || {}).providers || []).some(function (p) { return p.provider === 'google'; }); }
+  function heeftWachtwoord() { return (member.auth || {}).hasPassword !== false; }
+  function verbinding() {
+    var l = member.planConnections || [];
+    return l.filter(function (p) { return p.active !== false && (p.status === 'ACTIVE' || p.status === 'TRIALING'); })[0] || l[0];
+  }
+  function mislukt() {
+    return (member.planConnections || []).some(function (p) { return /PAST_DUE|UNPAID|REQUIRES_PAYMENT/i.test(p.status + ' ' + ((p.payment || {}).status || '')); });
+  }
+  function datum(t) { if (!t) return ''; var d = new Date(t < 1e12 ? t * 1000 : t); return isNaN(d) ? '' : d.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }); }
+  function status(id, soort, tekst) { var e = root.querySelector('#' + id); if (e) { e.className = 'sm-astat' + (soort ? ' is-' + soort : ''); e.textContent = tekst || ''; } }
+
+  function abonnement() {
+    var c = verbinding(), p = (c && c.payment) || null, actief = c && c.active !== false && (c.status === 'ACTIVE' || c.status === 'TRIALING');
+    var bedrag = p && p.amount ? new Intl.NumberFormat('nl-NL', { style: 'currency', currency: String(p.currency || 'eur').toUpperCase() }).format(p.amount) : '';
+    var loopt = p && (p.cancelAtDate ? 'Loopt tot ' + datum(p.cancelAtDate) : p.nextBillingDate ? 'Verlengt op ' + datum(p.nextBillingDate) : '');
+    var regel = actief ? ['Lidmaatschap', bedrag + (bedrag && p.nextBillingDate ? ' per jaar' : ''), 'Actief'].filter(Boolean).join(' · ') : 'Je hebt geen actief lidmaatschap.';
+    var doorlopend = !!(p && p.nextBillingDate);
+    return '<section class="sm-acard" id="abonnement" aria-labelledby="sm-h-abo"><h2 id="sm-h-abo">Abonnement</h2>' +
+      '<p><b style="color:#FAF6F1;font-size:16px">' + esc(regel) + '</b>' + (loopt ? '<br>' + esc(loopt) : '') + '</p>' +
+      (actief ? '<p>' + (doorlopend ? 'Facturen, betaalgegevens en opzeggen regel je in het beveiligde portaal van Stripe.' : 'Facturen en betaalgegevens vind je in het beveiligde portaal van Stripe.') + '</p>' : '') +
+      '<div class="sm-arow is-split">' + (member.stripeCustomerId
+        ? '<button type="button" class="sm-ab" data-a="portaal">' + (doorlopend ? 'Beheren of opzeggen' : 'Facturen bekijken') + ' <span aria-hidden="true">↗</span></button>'
+        : actief ? '<span></span>' : '<a class="sm-ab is-primary" href="/abonnement">Abonnement afronden</a>') +
+      '<a class="sm-al" href="/herroepen">Overeenkomst herroepen</a></div><p class="sm-astat" id="sm-s-abo" role="status"></p></section>';
+  }
+
+  function render() {
+    var g = heeftGoogle(), ww = heeftWachtwoord();
+    var nav = [['profiel', 'Profiel en delen'], ['inloggen', 'Inloggen'], ['abonnement', 'Abonnement'], ['voorkeuren', 'Zoekvoorkeuren']];
+    wrap('<nav class="sm-anav" aria-label="Onderdelen van je account">' + nav.map(function (n, i) { return '<a href="#' + n[0] + '"' + (i ? '' : ' aria-current="true"') + '>' + n[1] + '</a>'; }).join('') + '</nav>' +
+      '<div class="sm-acol"><h1>Mijn account</h1>' +
+      '<div class="sm-aalert" data-offline role="status" hidden><p><b>Je bent offline.</b> Wijzigen kan weer zodra je verbinding hebt.</p></div>' +
+      (mislukt() ? '<div class="sm-aalert"><p><b>⚠ Je laatste betaling is niet gelukt.</b></p><button type="button" class="sm-ab is-primary" data-a="portaal">Betaalgegevens bijwerken</button></div>' : '') +
+      '<section class="sm-acard" id="profiel" aria-labelledby="sm-h-pro"><h2 id="sm-h-pro">Profiel en delen</h2>' +
+      '<form data-f="naam" class="sm-afield" novalidate><label for="sm-naam">Naam</label><input id="sm-naam" type="text" autocomplete="name" maxlength="80" aria-describedby="sm-naam-help" value="' + esc(naam()) + '">' +
+      '<p class="sm-ahelp" id="sm-naam-help">Voor de begroeting. Andere leden zien alleen je eerste naam als je delen aanzet.</p>' +
+      '<div class="sm-arow"><button type="submit" class="sm-ab" data-net>Naam opslaan</button><span class="sm-astat" id="sm-s-naam" role="status"></span></div></form>' +
+      '<hr class="sm-ahr"><div class="sm-aswitch"><div><b id="sm-del-t">Andere leden mogen mij mailen</b><p class="sm-ahelp" id="sm-del-d">Ze zien je voornaam en e-mailadres, alleen bij wateren met “Ik heb hier gevist”.</p></div>' +
+      '<button type="button" role="switch" class="sm-atog" data-a="delen" data-net aria-checked="' + deelt() + '" aria-labelledby="sm-del-t" aria-describedby="sm-del-d"' + (kennisFout ? ' disabled' : '') + '></button></div>' +
+      '<p class="sm-astat' + (kennisFout ? ' is-err' : '') + '" id="sm-s-del" role="status">' + (kennisFout ? '⚠ Je deelinstelling kon niet worden geladen. Vernieuw de pagina.' : '') + '</p></section>' +
+      '<section class="sm-acard" id="inloggen" aria-labelledby="sm-h-in"><h2 id="sm-h-in">Inloggen</h2>' +
+      '<div class="sm-afield"><label for="sm-mail">E-mailadres</label><input id="sm-mail" type="email" readonly value="' + esc((member.auth || {}).email || '') + '"></div>' +
+      (ww ? '' : '<p>Je logt in met Google en hebt nog geen wachtwoord voor StekMatch.</p>') +
+      '<div class="sm-arow"><button type="button" class="sm-ab" data-a="mail" data-net>E-mailadres wijzigen</button><button type="button" class="sm-ab" data-a="ww" data-net>' + (ww ? 'Wachtwoord wijzigen' : 'Wachtwoord instellen') + '</button></div>' +
+      '<hr class="sm-ahr"><div class="sm-arow is-split"><p><b style="color:#FAF6F1;font-size:16px">Google</b><br>' + (g ? 'Gekoppeld' : 'Niet gekoppeld') + '</p>' +
+      (g ? (ww ? '<button type="button" class="sm-ab" data-a="ontkoppel" data-net>Ontkoppelen</button>' : '') : '<button type="button" class="sm-ab" data-a="koppel" data-net>Koppelen</button>') + '</div>' +
+      '<p class="sm-astat" id="sm-s-in" role="status"></p></section>' +
+      abonnement() +
+      '<section class="sm-acard" id="voorkeuren" aria-labelledby="sm-h-vk"><h2 id="sm-h-vk">Zoekvoorkeuren</h2><p>Woonplaats, gebied en nachtvissen. Deze bepalen welke wateren je te zien krijgt.</p><div class="sm-arow"><a class="sm-ab" href="/onboarding">Voorkeuren aanpassen</a></div></section>' +
+      '<div class="sm-arow is-split"><button type="button" class="sm-ab" data-a="uit">Uitloggen</button><a class="sm-al is-dim" href="/contact">Account verwijderen? Neem contact op</a></div></div>');
+    online();
+  }
+
+  function online() {
+    var off = navigator.onLine === false, b = root.querySelector('[data-offline]');
+    if (b) b.hidden = !off;
+    [].forEach.call(root.querySelectorAll('[data-net]'), function (x) { x.disabled = off || (kennisFout && x.getAttribute('data-a') === 'delen'); });
+  }
+  window.addEventListener('online', online); window.addEventListener('offline', online);
+
+  // Alleen "kennis" schrijven, zodat bewaarde wateren uit een ander tabblad niet worden teruggezet.
+  function zetDelen(aan) {
+    return ms().getMemberJSON().then(function (r) {
+      var j = (r && r.data) || {};
+      j.kennis = Object.assign({}, j.kennis, { delen: aan, gevraagd: true }, aan ? { pauze: false, delenVersie: VERSIE_TOESTEMMING, delenSinds: new Date().toISOString() } : {});
+      return ms().updateMemberJSON({ json: j }).then(function () { kennis = j.kennis; });
+    });
+  }
+
+  function dialoog(titel, velden_, knop, verstuur) {
+    var last = document.activeElement, d = document.createElement('dialog');
+    d.className = 'sm-adlg'; d.setAttribute('aria-labelledby', 'sm-adt'); d.setAttribute('data-lenis-prevent', '');
+    d.innerHTML = '<form novalidate><h2 id="sm-adt">' + titel + '</h2>' + velden_ + '<p class="sm-afout" role="alert"></p>' +
+      '<div class="sm-arow"><button type="submit" class="sm-ab is-primary">' + knop + '</button><button type="button" class="sm-ab" data-x>Annuleren</button></div></form>';
+    document.body.appendChild(d);
+    d.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    d.addEventListener('close', function () { d.remove(); if (last && document.contains(last)) last.focus(); });
+    d.querySelector('[data-x]').addEventListener('click', function () { d.close(); });
+    var bezig = false;
+    d.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault(); if (bezig) return;
+      var fout = d.querySelector('.sm-afout'), b = d.querySelector('[type=submit]');
+      var leeg = [].filter.call(d.querySelectorAll('input'), function (i) { i.removeAttribute('aria-invalid'); return !i.value || !i.checkValidity() || (i.minLength > 0 && i.value.length < i.minLength); })[0];
+      if (leeg) { leeg.setAttribute('aria-invalid', 'true'); fout.textContent = leeg.type === 'email' ? 'Vul een geldig e-mailadres in.' : leeg.minLength > 0 ? 'Kies een wachtwoord van minstens 8 tekens.' : 'Vul alle velden in.'; leeg.focus(); return; }
+      bezig = true; b.setAttribute('aria-disabled', 'true'); b.textContent = 'Opslaan…'; fout.textContent = '';
+      verstuur(d).then(function () { d.close(); }, function (err) {
+        bezig = false; b.removeAttribute('aria-disabled'); b.textContent = knop;
+        var c = String((err && (err.code + ' ' + err.message)) || '');
+        fout.textContent = /already|in.use|exists|taken/i.test(c) ? 'Dit e-mailadres is al in gebruik.' : /(old|invalid|incorrect|wrong).{0,12}password|invalid-credentials/i.test(c) ? 'Je huidige wachtwoord klopt niet.' : 'Wijzigen lukte niet. Controleer je gegevens en probeer het opnieuw.';
+      });
+    });
+    d.showModal();
+  }
+  function ververs() { return ms().getCurrentMember().then(function (r) { if (r && r.data) member = r.data; }); }
+  function na(tekst) { return ververs().catch(function () {}).then(function () { render(); status('sm-s-in', 'ok', tekst); }); }
+
+  root.addEventListener('submit', function (e) {
+    if (e.target.getAttribute('data-f') !== 'naam') return;
+    e.preventDefault();
+    var veld = root.querySelector('#sm-naam'), v = veld.value.trim().replace(/\s+/g, ' ');
+    veld.removeAttribute('aria-invalid');
+    if (!v) { veld.setAttribute('aria-invalid', 'true'); status('sm-s-naam', 'err', '⚠ Vul je naam in.'); veld.focus(); return; }
+    var i = v.indexOf(' '), velden_ = { 'first-name': i < 0 ? v : v.slice(0, i), 'last-name': i < 0 ? '' : v.slice(i + 1) };
+    status('sm-s-naam', '', 'Opslaan…');
+    ms().updateMember({ customFields: velden_ }).then(function () {
+      member.customFields = Object.assign({}, member.customFields, velden_);
+      status('sm-s-naam', 'ok', '✓ Opgeslagen');
+    }, function () { status('sm-s-naam', 'err', '⚠ Opslaan lukte niet. Probeer het opnieuw.'); });
+  });
+
+  root.addEventListener('click', function (e) {
+    var anker = e.target.closest('.sm-anav a');
+    if (anker) { [].forEach.call(root.querySelectorAll('.sm-anav a'), function (a) { if (a === anker) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); return; }
+    var b = e.target.closest('[data-a]'); if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+    var a = b.getAttribute('data-a');
+    if (a === 'delen') {
+      var aan = b.getAttribute('aria-checked') !== 'true';
+      if (aan && !voornaam()) { status('sm-s-del', 'err', '⚠ Vul eerst je naam in en sla die op. Daarna kun je delen aanzetten.'); root.querySelector('#sm-naam').focus(); return; }
+      b.setAttribute('aria-disabled', 'true'); status('sm-s-del', '', 'Opslaan…');
+      zetDelen(aan).then(function () {
+        b.setAttribute('aria-checked', String(aan)); b.removeAttribute('aria-disabled'); status('sm-s-del', 'ok', '✓ Opgeslagen');
+      }, function () {
+        b.removeAttribute('aria-disabled'); status('sm-s-del', 'err', '⚠ Opslaan lukte niet. Delen staat nog ' + (aan ? 'uit' : 'aan') + '. Probeer het opnieuw.');
+      });
+    } else if (a === 'portaal') {
+      b.setAttribute('aria-disabled', 'true');
+      ms().launchStripeCustomerPortal({ returnUrl: location.href }).catch(function () { b.removeAttribute('aria-disabled'); status('sm-s-abo', 'err', '⚠ Het portaal openen lukte niet. Probeer het opnieuw.'); });
+    } else if (a === 'uit') {
+      ms().logout().then(function () { location.href = '/'; });
+    } else if (a === 'koppel' || a === 'ontkoppel') {
+      status('sm-s-in', '', a === 'koppel' ? 'Verder in het venster van Google…' : 'Opslaan…');
+      (a === 'koppel' ? ms().connectProvider({ provider: 'google' }) : ms().disconnectProvider({ provider: 'google' }))
+        .then(function () { return na('✓ Opgeslagen'); }, function () { status('sm-s-in', 'err', '⚠ Dat lukte niet. Probeer het opnieuw.'); });
+    } else if (a === 'mail') {
+      dialoog('E-mailadres wijzigen', '<label>Nieuw e-mailadres<input type="email" name="email" autocomplete="email" required></label>', 'Opslaan', function (d) {
+        return ms().updateMemberAuth({ email: d.querySelector('[name=email]').value.trim() }).then(function () { return na('✓ E-mailadres gewijzigd. Vraagt de mail om bevestiging, klik dan op de link.'); });
+      });
+    } else if (a === 'ww') {
+      var heeft = heeftWachtwoord();
+      dialoog(heeft ? 'Wachtwoord wijzigen' : 'Wachtwoord instellen',
+        (heeft ? '<label>Huidig wachtwoord<input type="password" name="oud" autocomplete="current-password" required></label>' : '') +
+        '<label>Nieuw wachtwoord (minstens 8 tekens)<input type="password" name="nieuw" autocomplete="new-password" minlength="8" required></label>', 'Opslaan', function (d) {
+          var nieuw = d.querySelector('[name=nieuw]').value;
+          var p = heeft ? ms().updateMemberAuth({ oldPassword: d.querySelector('[name=oud]').value, newPassword: nieuw }) : ms().setPassword({ password: nieuw });
+          return p.then(function () { return na('✓ Wachtwoord opgeslagen'); });
+        });
+    }
+  });
+
+  function uitgelogd() {
+    wrap('<div class="sm-acol"><h1>Mijn account</h1><section class="sm-acard"><p>Log in om je account te bekijken.</p><div class="sm-arow"><button type="button" class="sm-ab is-primary" data-login>Inloggen</button></div></section></div>');
+    root.querySelector('[data-login]').addEventListener('click', function () {
+      ms().openModal('LOGIN').then(function (r) { if (r && r.data) location.reload(); });
+    });
+  }
+  function laadFout() {
+    wrap('<div class="sm-acol"><h1>Mijn account</h1><div class="sm-aalert" role="alert"><p><b>Je gegevens konden niet worden geladen.</b> Controleer je verbinding en probeer het opnieuw.</p><button type="button" class="sm-ab" data-opnieuw>Opnieuw proberen</button></div></div>');
+    root.querySelector('[data-opnieuw]').addEventListener('click', function () { location.reload(); });
+  }
+  var traag = setTimeout(laadFout, 12000);
+  Z.waitMs().then(function () { return ms().getCurrentMember(); }).then(function (r) {
+    member = r && r.data;
+    if (!member) { clearTimeout(traag); return uitgelogd(); }
+    return ms().getMemberJSON().then(function (j) { kennis = ((j && j.data) || {}).kennis || {}; }, function () { kennisFout = true; })
+      .then(function () {
+        clearTimeout(traag); render();
+        var doel = location.hash && root.querySelector('.sm-acard' + (/^#[a-z]+$/.test(location.hash) ? location.hash : '#none'));
+        if (doel) doel.scrollIntoView();
+      });
+  }).catch(function () { clearTimeout(traag); laadFout(); });
+  } catch (e) {
+    console.error('[StekMatch] Mijn account', e);
   }
 })();

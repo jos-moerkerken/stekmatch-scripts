@@ -6,33 +6,28 @@
   try {
   (function () {
   var PIN = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M10 1.7a6 6 0 0 0-6 6c0 4.5 6 10.6 6 10.6s6-6.1 6-10.6a6 6 0 0 0-6-6zm0 8.4a2.4 2.4 0 1 1 0-4.8 2.4 2.4 0 0 1 0 4.8z"/></svg>';
-  var DL = '<svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M9.2 2.5h1.6v8.3l3-3 1.1 1.1L10 13.8 5.1 8.9l1.1-1.1 3 3V2.5zM3.3 15.8h13.4v1.7H3.3z"/></svg>';
   function X() { return window.SMX; }
   function gmUrl(w) {
     var q = w.exact ? w.lat.toFixed(6) + ',' + w.lng.toFixed(6) : [w.naam.split(/\s+[–-]\s+/)[0].replace(/\(.*?\)/g, '').trim(), w.plaats, 'France'].filter(Boolean).join(', ');
     return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
   }
-  function night(w) { var x = X(), m = w.maanden; if (w.nacht === false) return 'Geen nacht' + (x.seasonText && x.seasonText(w) ? ' · ' + x.esc(x.seasonText(w).replace('Visseizoen: ', '')) : ''); return !m.length ? '<span class="dim">Nacht onbekend</span>' : m.length === 12 ? 'Nacht: hele jaar' : 'Nacht: ' + x.esc(x.monthsText(m)); }
-  function size(w) { var x = X(); return (w.type === 'kanaal' || w.type === 'rivier') ? 'Stromend water' : w.ha != null ? x.fmt(w.ha) + ' ha' : '<span class="dim">Opp. onbekend</span>'; }
+  function night(w) { var x = X(), m = w.maanden; if (w.nacht === false) return 'Geen nacht' + (x.seasonText && x.seasonText(w) ? ' · ' + x.esc(x.seasonText(w).replace('Visseizoen: ', '')) : ''); return !m.length ? 'Nacht onbekend' : m.length === 12 ? 'Nacht: hele jaar' : 'Nacht: ' + x.esc(x.monthsText(m)); }
+  function size(w) { var x = X(); return (w.type === 'kanaal' || w.type === 'rivier') ? 'Stromend water' : w.ha != null ? x.fmt(w.ha) + ' ha' : ''; }
   function tile(w) {
     var x = X(), e = x.esc, IC = x.IC;
     var a = document.createElement('article');
     a.className = 'sm-tile sm-tile2';
-    var f = [
-      ['Type water', IC.water, e(x.TYPE_LABEL[w.type] || w.type || 'Water')],
-      ['Afstand', IC.car, w.km != null ? '≈ ' + Math.round(w.km) + ' km' : '<span class="dim">Afstand onbekend</span>'],
-      ['Oppervlak', IC.size, size(w)],
-      ['Nachtvissen', IC.moon, night(w)]
-    ].map(function (r) { return '<div><dt>' + r[1] + '<span class="sm-sr">' + r[0] + '</span></dt><dd>' + r[2] + '</dd></div>'; }).join('');
+    var meta = [e(x.TYPE_LABEL[w.type] || w.type || 'Water'), e(w.dep) + ' (' + e(w.nr) + ')', w.km != null ? '≈ ' + Math.round(w.km) + ' km' : ''].filter(Boolean).join(' · ');
+    var meta2 = [size(w), night(w)].filter(Boolean).join(' · ');
     a.innerHTML =
       '<div class="sm-tph" style="background:' + x.topo(w.id) + '"><div class="sm-timgs"></div>' +
-      '<span class="sm-tpill">' + e(w.dep) + ' (' + e(w.nr) + ')</span>' +
       '<button type="button" class="sm-tdel" data-act="remove" data-id="' + e(w.id) + '" aria-label="' + e(w.naam) + ' verwijderen uit bewaard" title="Verwijderen uit bewaard">' + IC.heart + '</button>' +
       '<button type="button" class="sm-tnav prev" aria-label="Vorige foto" hidden>' + IC.chevL + '</button><button type="button" class="sm-tnav next" aria-label="Volgende foto" hidden>' + IC.chevR + '</button>' +
       '<div class="sm-tdots"></div><a class="sm-tcredit" target="_blank" rel="noopener" hidden></a></div>' +
-      '<div class="sm-tbody"><h3>' + e(w.naam) + '</h3><dl class="sm-tf">' + f + '</dl>' +
-      '<div class="sm-tile-actions" style="margin-top:auto"><button type="button" class="sm-more" data-act="more" data-id="' + e(w.id) + '">Meer info</button>' +
-      '<a class="sm-tgo" href="' + gmUrl(w) + '" target="_blank" rel="noopener" title="' + (w.exact ? 'Open de ligging in Google Maps en tik op Opslaan' : 'Ligging niet exact bekend: Google Maps zoekt op naam en plaats') + '">' + PIN + 'Google Maps</a></div></div>';
+      '<div class="sm-tbody"><h3><button type="button" class="sm-topen" data-act="more" data-id="' + e(w.id) + '" aria-haspopup="dialog">' + e(w.naam) + '</button></h3>' +
+      '<p class="sm-tmeta">' + meta + '</p><p class="sm-tmeta2">' + meta2 + '</p>' +
+      (w.status ? '<p class="sm-tstatus">⚠ ' + e(w.status) + '</p>' : '') +
+      '<div class="sm-tfoot"><a class="sm-tgo" href="' + gmUrl(w) + '" target="_blank" rel="noopener" aria-label="' + e(w.naam) + ' in Google Maps" title="' + (w.exact ? 'Open de ligging in Google Maps en tik op Opslaan' : 'Ligging niet exact bekend: Google Maps zoekt op naam en plaats') + '">' + PIN + 'Maps</a></div></div>';
     return a;
   }
   function photos(a, w) {
@@ -41,10 +36,10 @@
       if (!list.length) return;
       cur = (i + list.length) % list.length;
       var p = list[cur], img = box.children[cur];
-      if (p.src && !img.src) img.src = p.src;
+      if (p.src && img && !img.src) img.src = p.src;
       [].forEach.call(box.children, function (m, k) { m.classList.toggle('on', k === cur); });
       [].forEach.call(dots.children, function (d, k) { d.classList.toggle('on', k === cur); });
-      cr.hidden = !(p.author || p.aerial); cr.textContent = p.aerial ? '© IGN – luchtfoto' + (w.approx ? ' · ligging bij benadering' : '') : (p.author ? '© ' + p.author : ''); cr.href = p.link || '#';
+      cr.hidden = !(p.author || p.aerial); cr.textContent = p.aerial ? '© IGN' + (w.approx ? ' · ligging bij benadering' : '') : (p.author ? '© ' + p.author : ''); cr.href = p.link || '#';
     }
     a.querySelector('.prev').addEventListener('click', function () { show(cur - 1); });
     a.querySelector('.next').addEventListener('click', function () { show(cur + 1); });
@@ -72,24 +67,30 @@
     var l = document.createElement('a'); l.href = u; l.download = 'StekMatch-bewaarde-stekken.kml'; document.body.appendChild(l); l.click(); l.remove();
     setTimeout(function () { URL.revokeObjectURL(u); }, 2000);
   }
+  window.SMKml = function (list) {
+    kml(list);
+    var last = document.querySelector('.sm-mbtn');
+    var d = document.createElement('dialog');
+    d.className = 'sm-hdlg'; d.setAttribute('aria-labelledby', 'sm-ht'); d.setAttribute('data-lenis-prevent', '');
+    d.innerHTML = '<h2 id="sm-ht">Bestand gedownload</h2><ol><li>Ga naar <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Google My Maps</a> en kies <b>Nieuwe kaart maken</b>.</li>' +
+      '<li>Kies <b>Importeren</b> en selecteer <b>StekMatch-bewaarde-stekken.kml</b>.</li><li>De kaart staat daarna ook in de Google Maps-app bij je opgeslagen kaarten.</li></ol>' +
+      '<p>Wateren zonder exacte ligging krijgen de pin in het centrum van de plaats.</p><button type="button">Sluiten</button>';
+    document.body.appendChild(d);
+    d.querySelector('button').addEventListener('click', function () { d.close(); });
+    d.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
+    d.addEventListener('close', function () { d.remove(); if (last && document.contains(last)) last.focus(); });
+    d.showModal();
+  };
   window.SMTiles = function (list) {
     var out = document.createElement('div');
-    out.style.cssText = 'display:flex;flex-direction:column;gap:16px';
-    var bar = document.createElement('div');
-    bar.className = 'sm-mapsbar';
-    bar.innerHTML = '<details class="sm-mapshelp"><summary>Je stekken in Google Maps zetten</summary><ol>' +
-      '<li><b>Eén water:</b> klik op een kaart op <b>Google Maps</b> en tik daar op <b>Opslaan</b> om het aan een eigen lijst toe te voegen (bijv. "StekMatch").</li>' +
-      '<li><b>Alles tegelijk:</b> download het bestand hieronder, ga naar <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">Google My Maps</a>, kies <b>Nieuwe kaart maken</b> → <b>Importeren</b> en selecteer het bestand. De kaart staat daarna ook in de Google Maps-app bij je opgeslagen kaarten.</li>' +
-      '<li>Wateren zonder exacte ligging krijgen de pin in het centrum van de plaats; dat staat er dan bij.</li></ol>' +
-      '<button type="button" class="sm-mapsbtn">' + DL + 'Download ' + list.length + (list.length === 1 ? ' water' : ' wateren') + ' (KML)</button></details>';
-    bar.querySelector('.sm-mapsbtn').addEventListener('click', function () { kml(list); });
+    out.style.cssText = 'display:flex;flex-direction:column;gap:24px';
     var grid = document.createElement('div');
     grid.className = 'sm-grid sm-grid2';
     var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (en) {
       en.forEach(function (t) { if (t.isIntersecting) { io.unobserve(t.target); photos(t.target, t.target._w); } });
     }, { rootMargin: '300px' }) : null;
     list.forEach(function (w) { var a = tile(w); a._w = w; grid.appendChild(a); if (io) io.observe(a); else photos(a, w); });
-    out.appendChild(bar); out.appendChild(grid);
+    out.appendChild(grid);
     return out;
   };
   })();
@@ -121,17 +122,16 @@
   }
   function label(list) {
     var v = list.filter(function (a) { return yt(a.u); }).length;
-    if (v) return '<b>▶</b>' + v + (v === 1 ? ' video' : " video's");
+    if (v) return v + (v === 1 ? ' video' : " video's");
     return list.length + (list.length === 1 ? ' verslag' : ' verslagen');
   }
   function deco(a) {
-    var w = a._w; if (!w || a.querySelector('.sm-tvid')) return;
+    var w = a._w, m = a.querySelector('.sm-tmeta2'); if (!w || !m || m.querySelector('.sm-tvid')) return;
     var list = pick(w.id); if (!list.length) return;
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'sm-tvid'; b.setAttribute('data-act', 'more'); b.setAttribute('data-id', w.id);
-    b.title = 'Bekijk beelden en verslagen in Meer info';
-    b.innerHTML = label(list);
-    var ph = a.querySelector('.sm-tph'); if (ph) ph.appendChild(b);
+    var b = document.createElement('span');
+    b.className = 'sm-tvid';
+    b.textContent = (m.textContent ? ' · ' : '') + label(list);
+    m.appendChild(b);
   }
   function decoAll() { [].forEach.call(document.querySelectorAll('.sm-tile2'), deco); }
   function block(id) {
@@ -227,27 +227,50 @@
   var css = document.createElement('style');
   css.textContent =
     /* tegelkleur Primary/300 (11-12-2026); .sm-app voor voorrang op de CSS in Page settings */
-    '.sm-app .sm-tile.sm-tile2{background:var(--_color---primary--300,#CFCAC2)}' +
-    '.sm-app .sm-tile.sm-tile2:hover{border-color:var(--_color---primary--500,#8B857C)}' +
-    /* compacte tegels */
-    '.sm-grid.sm-grid2{grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}' +
-    '.sm-tile2 .sm-tph{aspect-ratio:16/9}' +
-    '.sm-tile2 .sm-tbody{padding:14px;gap:10px}' +
-    '.sm-tile2 .sm-tbody h3{font-size:18px}' +
-    '.sm-tile2 .sm-tf{gap:7px 12px}.sm-tile2 .sm-tf dd{font-size:13px}.sm-tile2 .sm-tf dt svg{width:18px;height:18px}.sm-tile2 .sm-tf dt{flex-basis:18px}' +
-    '.sm-tile2 .sm-tile-actions>*{height:38px;font-size:13px}' +
-    '.sm-tile2 .sm-ivw,.sm-tile2 .sm-tnote{display:none}' +
+    /* 29-12-2026: rustiger ontwerp (Figma "Bewaard – redesign voorstel") */
+    '.sm-app .sm-wide{max-width:1168px;gap:20px}' +
+    '.sm-app .sm-head{align-items:flex-end;margin-bottom:12px}.sm-app .sm-h1{font-size:40px}.sm-sub{margin:8px 0 0;font-size:16px;color:#D3C8BC}' +
+    '.sm-headact{display:flex;align-items:center;gap:16px;flex-wrap:wrap}' +
+    '.sm-back{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:600;color:var(--cream);text-decoration:none}.sm-back:hover{color:var(--cream);text-decoration:underline}' +
+    '.sm-app .sm-toggle{gap:0;padding:3px;border:1px solid #8B857C;border-radius:999px}.sm-app .sm-toggle button{border:0;height:38px}' +
+    '.sm-app .sm-grid.sm-grid2{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:40px 24px}' +
+    '.sm-app .sm-grid2 .sm-tile.sm-tile2{position:relative;background:transparent;border:0;border-radius:0;padding:0;gap:12px;overflow:visible;transform:none;box-shadow:none;color:var(--cream)}' +
+    '.sm-app .sm-grid2 .sm-tile2:hover{transform:none;box-shadow:none}' +
+    '.sm-app .sm-tile2 .sm-tph{aspect-ratio:16/10;border-radius:16px;overflow:hidden}' +
+    '.sm-app .sm-tile2 .sm-tph:after{height:30%}' +
+    '.sm-app .sm-tile2:hover .sm-tph{box-shadow:0 0 0 2px #8B857C}' +
+    '.sm-app .sm-tile2 .sm-tbody{padding:0;gap:4px}' +
+    '.sm-app .sm-tile2 .sm-tbody h3{font-size:18px;font-family:"Plus Jakarta Sans",sans-serif;color:#FAF6F1}' +
+    '.sm-topen{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:left;cursor:pointer}' +
+    '.sm-topen:after{content:"";position:absolute;inset:0;border-radius:16px;z-index:1}' +
+    '.sm-topen:focus-visible{outline:none}.sm-topen:focus-visible:after{outline:2px solid #FAF6F1;outline-offset:4px}' +
+    '.sm-app .sm-tile2 .sm-tmeta,.sm-app .sm-tile2 .sm-tmeta2,.sm-app .sm-tile2 .sm-tstatus{margin:0;font-size:14px;line-height:1.5;color:#D3C8BC}' +
+    '.sm-app .sm-tile2 .sm-tstatus{color:#F3C9B8}' +
+    '.sm-app .sm-tfoot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;min-height:44px;margin-top:auto;padding-top:4px}' +
+    '.sm-app .sm-tfoot .sm-kacts,.sm-app .sm-tfoot .sm-tgo{position:relative;z-index:2}' +
+    '.sm-app .sm-tgo{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-left:auto;font-size:14px;font-weight:600;color:#D3C8BC;text-decoration:none}.sm-app .sm-tgo:hover{color:var(--cream);text-decoration:underline}' +
+    '.sm-app .sm-tgo:focus-visible,.sm-app .sm-tdel:focus-visible,.sm-app .sm-tnav:focus-visible,.sm-app .sm-tcredit:focus-visible,.sm-app .sm-back:focus-visible,.sm-app .sm-toggle button:focus-visible,.sm-fbtn:focus-visible,.sm-fsort:focus-visible,.sm-mbtn:focus-visible,.sm-menu button:focus-visible{outline:2px solid #FAF6F1;outline-offset:2px}' +
+    '.sm-app .sm-tile2 .sm-tdel{width:44px;height:44px;background:rgba(29,28,26,.8);box-shadow:none;z-index:3}.sm-app .sm-tile2 .sm-tdel:hover{background:#1D1C1A}' +
+    '.sm-app .sm-tile2 .sm-tdel svg{width:22px;height:22px}.sm-app .sm-tile2 .sm-tdel svg path{fill:#FF7A45}' +
+    '.sm-app .sm-tile2 .sm-tnav,.sm-app .sm-tile2 .sm-tcredit{z-index:3}.sm-app .sm-tile2 .sm-tdots{z-index:2;pointer-events:none}' +
+    '.sm-app .sm-tile2 .sm-tcredit{right:8px;bottom:8px;max-width:60%;padding:2px 8px;border-radius:999px;background:rgba(29,28,26,.75);font-size:11px;color:#FAF6F1}' +
+    '.sm-app .sm-tile2 .sm-ivw,.sm-app .sm-tile2 .sm-tnote,.sm-app .sm-tile2 .sm-tpill{display:none}' +
     /* balk */
-    '.sm-frow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:-4px 0 2px}' +
-    '.sm-frow p{margin:0;font-size:14px;color:var(--muted)}' +
-    '.sm-fctl{display:flex;gap:8px;align-items:center}' +
-    '.sm-fbtn,.sm-fsort{height:40px;border-radius:999px;border:1px solid var(--line);background:rgba(250,246,241,.06);color:var(--cream);font:inherit;font-size:14px;font-weight:600;padding:0 16px;cursor:pointer}' +
+    '.sm-frow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}' +
+    '.sm-fctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}' +
+    '.sm-fbtn,.sm-fsort{height:44px;border-radius:999px;border:1px solid #8B857C;background:transparent;color:var(--cream);font:inherit;font-size:14px;font-weight:600;padding:0 18px;margin:0;cursor:pointer}' +
     '.sm-fbtn{display:inline-flex;align-items:center;gap:8px}.sm-fbtn svg{width:18px;height:18px}' +
     '.sm-fbtn.is-on{background:var(--cream);color:#302D28;border-color:var(--cream)}' +
     '.sm-fbtn b{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:999px;background:var(--accent);color:#FAF6F1;font-size:12px;padding:0 5px}' +
-    '.sm-fsort{appearance:auto;padding-right:10px}.sm-fsort option{color:#302D28}' +
-    '.sm-mapshelp .sm-mapsbtn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:rgba(250,246,241,.06);color:var(--cream);font:inherit;font-size:14px;font-weight:600;cursor:pointer;margin:4px 0 8px}' +
-    '.sm-mapshelp .sm-mapsbtn svg{width:18px;height:18px}' +
+    '.sm-fsort{appearance:auto;width:auto;padding-right:10px}.sm-fsort option{color:#302D28}' +
+    '.sm-mwrap{position:relative;margin-left:auto}' +
+    '.sm-mbtn{width:44px;height:44px;border-radius:50%;border:1px solid #8B857C;background:transparent;color:var(--cream);font-size:20px;line-height:1;cursor:pointer;padding:0}' +
+    '.sm-menu{position:absolute;right:0;top:52px;z-index:20;min-width:280px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;padding:8px;border-radius:16px;background:#262421;border:1px solid #4E4A43;box-shadow:0 16px 40px rgba(0,0,0,.4)}.sm-menu[hidden]{display:none}' +
+    '.sm-menu button{min-height:44px;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--cream);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}.sm-menu button:hover{background:rgba(250,246,241,.08)}.sm-menu button.is-danger{color:#FF9A7A}' +
+    '.sm-hdlg{box-sizing:border-box;border:0;border-radius:24px;padding:24px;width:min(440px,calc(100vw - 24px));background:#FAF6F1;color:#302D28;font-family:inherit}.sm-hdlg::backdrop{background:rgba(15,13,11,.55)}' +
+    '.sm-hdlg h2{margin:0 0 12px;font-size:22px;font-weight:800;color:#302D28}.sm-hdlg ol{padding-left:20px;margin:0 0 12px;line-height:1.6;font-size:14px}.sm-hdlg p{font-size:14px;line-height:1.5}.sm-hdlg a{color:#302D28;text-decoration:underline}' +
+    '.sm-hdlg button{min-height:44px;padding:0 20px;border-radius:999px;border:0;background:#BD3F12;color:#fff;font:inherit;font-weight:700;cursor:pointer}' +
+    '@media (max-width:560px){.sm-frow{flex-wrap:nowrap}.sm-fctl{flex:1 1 auto;min-width:0;flex-wrap:nowrap}.sm-fsort{flex:1 1 0;width:0;min-width:0}.sm-app .sm-h1{font-size:32px}.sm-headact{width:100%;justify-content:space-between}}' +
     /* modal */
     '.sm-fm{position:fixed;inset:0;z-index:2147480000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(15,13,11,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);font-family:inherit}' +
     '.sm-fm[hidden]{display:none}' +
@@ -275,12 +298,10 @@
     '.sm-fmclr{background:none;border:none;color:#302D28;text-decoration:underline;font:inherit;font-size:14px;cursor:pointer;padding:0}' +
     '.sm-fmgo{height:44px;padding:0 20px;border-radius:999px;border:none;background:#BD3F12;color:#FAF6F1;font:inherit;font-size:15px;font-weight:700;cursor:pointer}' +
     '.sm-fmgo:hover{background:#9E340E}' +
-    '.sm-fall{background:none;border:none;padding:0;margin-left:10px;color:var(--muted);font:inherit;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}' +
-    '.sm-fall:hover{color:var(--cream)}' +
     '.sm-fmp.sm-cfp{max-width:420px}.sm-cfp p{margin:0;font-size:15px;line-height:1.5;color:#4A443C}' +
     '.sm-cff{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:20px}' +
     '.sm-cfno{height:44px;padding:0 18px;border-radius:999px;border:1px solid rgba(48,45,40,.3);background:transparent;color:#302D28;font:inherit;font-size:15px;font-weight:600;cursor:pointer}' +
-    '@media (max-width:560px){.sm-fctl{flex:1 1 100%;min-width:0}.sm-fsort{flex:1 1 0;width:0;min-width:0}.sm-fm{align-items:flex-end;padding:0}.sm-fmp{max-width:none;border-radius:24px 24px 0 0;max-height:92vh}}';
+    '@media (max-width:560px){.sm-fm{align-items:flex-end;padding:0}.sm-fmp{max-width:none;border-radius:24px 24px 0 0;max-height:92vh}}';
   document.head.appendChild(css);
   function active() { return (F.q ? 1 : 0) + (F.deps.length ? 1 : 0) + (F.nacht !== 'alle' ? 1 : 0) + (F.ha !== 'alle' ? 1 : 0); }
   function norm(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
@@ -320,11 +341,14 @@
     var e = window.SMX.esc, n = active();
     var row = document.createElement('div');
     row.className = 'sm-frow';
-    row.innerHTML = '<p>' + (n ? list.length + ' van ' + all.length + ' bewaarde wateren' : all.length + (all.length === 1 ? ' bewaard water' : ' bewaarde wateren')) +
-      '<button type="button" class="sm-fall" data-smf="clearall" aria-haspopup="dialog">Alles verwijderen</button></p>' +
-      '<div class="sm-fctl"><button type="button" class="sm-fbtn' + (n ? ' is-on' : '') + '" data-smf="open" aria-haspopup="dialog">' + FILT + 'Filters' + (n ? ' <b>' + n + '</b>' : '') + '</button>' +
-      '<label class="sm-sr" for="sm-fsort">Sorteren</label><select id="sm-fsort" class="sm-fsort" data-smf="sort" aria-label="Sorteren">' +
-      SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (F.sort === o[0] ? ' selected' : '') + '>Sorteren: ' + e(o[1]) + '</option>'; }).join('') + '</select></div>';
+    var count = list.length + (list.length === 1 ? ' water' : ' wateren');
+    row.innerHTML = '<div class="sm-fctl"><button type="button" class="sm-fbtn' + (n ? ' is-on' : '') + '" data-smf="open" aria-haspopup="dialog">' + FILT + 'Filters' + (n ? ' <b>' + n + '</b>' : '') + '</button>' +
+      '<select id="sm-fsort" class="sm-fsort" data-smf="sort" aria-label="Sorteren">' +
+      SORTS.map(function (o) { return '<option value="' + o[0] + '"' + (F.sort === o[0] ? ' selected' : '') + '>Sorteren: ' + e(o[1]) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="sm-mwrap"><button type="button" class="sm-mbtn" data-smf="menu" aria-label="Meer acties" aria-expanded="false" aria-controls="sm-menu">⋯</button>' +
+      '<div class="sm-menu" id="sm-menu" hidden>' + (list.length ? '<button type="button" data-smf="kml">Zet in Google Maps (KML, ' + count + ')</button>' : '') +
+      '<button type="button" class="is-danger" data-smf="clearall" aria-haspopup="dialog">Alles verwijderen…</button></div></div>';
+    row._list = list;
     return row;
   }
   function rerender() { save(); if (window.SMX && window.SMX.renderSaved) window.SMX.renderSaved(); if (modal && !modal.hidden) fillCount(); }
@@ -436,6 +460,9 @@
     var t = ev.target.closest && ev.target.closest('button[data-smf]');
     if (!t) return;
     var k = t.getAttribute('data-smf');
+    if (k === 'menu') { menu(t.getAttribute('aria-expanded') !== 'true'); return; }
+    if (k === 'kml') { var r = t.closest('.sm-frow'); menu(false); if (window.SMKml && r) window.SMKml(r._list); return; }
+    if (k === 'clearall') menu(false);
     if (k === 'open') openM();
     else if (k === 'clearall') openConfirm();
     else if (k === 'cfno') closeConfirm();
@@ -448,6 +475,19 @@
     } else if (k === 'nacht') { F.nacht = t.getAttribute('data-v'); fillSeg(); rerender(); }
     else if (k === 'undep') { var v = t.getAttribute('data-v'); F.deps = F.deps.filter(function (x) { return x !== v; }); fillDeps(); rerender(); }
   });
+  // Menu "Meer acties": sluit bij Escape of een klik erbuiten.
+  function menu(open) {
+    var b = document.querySelector('.sm-mbtn'), m = document.getElementById('sm-menu');
+    if (!b || !m) return;
+    b.setAttribute('aria-expanded', String(open)); m.hidden = !open;
+    if (open) { var f = m.querySelector('button'); if (f) f.focus(); }
+  }
+  document.addEventListener('click', function (ev) { if (ev.target.closest && !ev.target.closest('.sm-mwrap')) menu(false); });
+  document.addEventListener('keydown', function (ev) {
+    var m = document.getElementById('sm-menu');
+    if (ev.key === 'Escape' && m && !m.hidden) { menu(false); document.querySelector('.sm-mbtn').focus(); }
+  });
+  document.addEventListener('focusin', function (ev) { if (ev.target.closest && !ev.target.closest('.sm-mwrap')) menu(false); });
   document.addEventListener('change', function (ev) {
     var t = ev.target, k = t.getAttribute && t.getAttribute('data-smf');
     if (k === 'dep') { F.deps = [].slice.call(modal.querySelectorAll('input[data-smf="dep"]:checked')).map(function (x) { return x.value; }); var d = deps(); modal.querySelector('.sm-fdd>summary span').textContent = depSummary(d); var e = window.SMX.esc; modal.querySelector('.sm-fchips').innerHTML = F.deps.map(function (x) { return '<button type="button" data-smf="undep" data-v="' + e(x) + '" aria-label="' + e(d[x].naam) + ' weghalen">' + e(d[x].naam) + ' (' + e(x) + ') ✕</button>'; }).join(''); rerender(); }
