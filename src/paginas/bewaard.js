@@ -741,13 +741,89 @@
     if (w.type === 'rivier') load(d.querySelector('[data-x="rivier"]'), 'Rivierstand', function () { return river(w); });
   }
 
+  /* Grote fotoslider bovenin het venster (29-12-2026). Vegen, knoppen of pijltjestoetsen. */
+  function gallery(sheet, w) {
+    var inner = sheet.querySelector('.sm-sheet-in'), x = X();
+    if (!inner || !x || inner.querySelector('.sm-gal')) return;
+    if (!document.getElementById('sm-galcss')) {
+      var st = document.createElement('style'); st.id = 'sm-galcss';
+      st.textContent = '.sm-gal{position:relative;flex:0 0 auto;width:100%;margin:4px 0 12px;aspect-ratio:16/9;max-height:56vh;border-radius:16px;overflow:hidden;background:#2D2A26}' +
+        '.sm-gal-track{display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}.sm-gal-track::-webkit-scrollbar{display:none}' +
+        '.sm-gal-slide{flex:0 0 100%;width:100%;height:100%;margin:0;scroll-snap-align:start}.sm-gal-slide img{display:block;width:100%;height:100%;max-width:none;object-fit:cover}' +
+        '.sm-gal button{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;padding:0;border:0;border-radius:50%;background:rgba(29,28,26,.8);color:#FAF6F1;display:grid;place-items:center;cursor:pointer}.sm-gal button[hidden]{display:none}.sm-gal button svg{width:20px;height:20px}' +
+        '.sm-gal-prev{left:12px}.sm-gal-next{right:12px}.sm-gal button:focus-visible,.sm-gal a:focus-visible,.sm-gal-track:focus-visible{outline:2px solid #FAF6F1;outline-offset:-4px}' +
+        '.sm-gal-n,.sm-gal a{position:absolute;bottom:10px;padding:3px 10px;border-radius:999px;background:rgba(29,28,26,.75);color:#FAF6F1;font-size:12px;line-height:1.5}.sm-gal-n{left:10px}.sm-gal a{right:10px;max-width:65%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-decoration:none}.sm-gal-n[hidden],.sm-gal a[hidden]{display:none}' +
+        '.sm-gal-load{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:#D3C8BC;font-size:14px}' +
+        '@media (max-width:760px){.sm-gal{aspect-ratio:4/3}}';
+      document.head.appendChild(st);
+    }
+    var g = document.createElement('div');
+    g.className = 'sm-gal';
+    g.setAttribute('role', 'group'); g.setAttribute('aria-roledescription', 'carrousel'); g.setAttribute('aria-label', 'Foto’s van ' + w.naam);
+    g.innerHTML = '<div class="sm-gal-track" tabindex="0"></div><p class="sm-gal-load">Foto’s laden…</p>' +
+      '<button type="button" class="sm-gal-prev" aria-label="Vorige foto" hidden>' + x.IC.chevL + '</button><button type="button" class="sm-gal-next" aria-label="Volgende foto" hidden>' + x.IC.chevR + '</button>' +
+      '<span class="sm-gal-n" aria-live="polite" hidden></span><a target="_blank" rel="noopener" hidden></a>';
+    inner.insertBefore(g, inner.querySelector('.sm-dgrid'));
+    var track = g.querySelector('.sm-gal-track'), prev = g.querySelector('.sm-gal-prev'), next = g.querySelector('.sm-gal-next'), count = g.querySelector('.sm-gal-n'), credit = g.querySelector('a');
+    var list = [], cur = 0;
+    function load1(i) { var s = track.children[i], img = s && s.firstChild; if (img && !img.getAttribute('src')) img.src = img.getAttribute('data-src'); }
+    function paint() {
+      var p = list[cur]; if (!p) return;
+      load1(cur); load1(cur + 1); load1(cur - 1);
+      var meer = list.length > 1;
+      prev.hidden = next.hidden = count.hidden = !meer;
+      var txt = (cur + 1) + ' / ' + list.length; if (count.textContent !== txt) count.textContent = txt;
+      credit.hidden = !(p.aerial || p.author);
+      credit.textContent = p.aerial ? 'Luchtfoto © IGN' + (w.approx ? ' · ligging bij benadering' : '') : 'Foto: ' + [p.author, p.license].filter(Boolean).join(' · ');
+      credit.href = p.link || '#';
+    }
+    function go(i) {
+      cur = (i + list.length) % list.length; paint();
+      var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+      track.scrollTo({ left: cur * track.clientWidth, behavior: still ? 'auto' : 'smooth' });
+    }
+    prev.addEventListener('click', function () { go(cur - 1); });
+    next.addEventListener('click', function () { go(cur + 1); });
+    g.addEventListener('keydown', function (e) {
+      if (list.length < 2 || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault(); go(cur + (e.key === 'ArrowRight' ? 1 : -1));
+    });
+    var t;
+    track.addEventListener('scroll', function () {
+      clearTimeout(t);
+      t = setTimeout(function () { var i = Math.round(track.scrollLeft / (track.clientWidth || 1)); if (i !== cur && list[i]) { cur = i; paint(); } }, 100);
+    });
+    function weg() { g.remove(); }
+    x.getPhotos(w).then(function (ph) {
+      list = (ph || []).filter(function (p) { return !p.sfeer && p.src; }).slice();
+      if (!list.length) return weg();
+      list.forEach(function (p, i) {
+        var f = document.createElement('figure'), img = document.createElement('img');
+        f.className = 'sm-gal-slide';
+        img.alt = (p.aerial ? 'Luchtfoto van ' : 'Foto ' + (i + 1) + ' bij ') + w.naam;
+        /* de luchtfoto is hier groter nodig dan op de tegel */
+        img.setAttribute('data-src', p.aerial ? p.src.replace('WIDTH=980&HEIGHT=700', 'WIDTH=1680&HEIGHT=1200') : p.src);
+        img.onload = function () { var l = g.querySelector('.sm-gal-load'); if (l) l.remove(); };
+        img.onerror = function () {
+          var k = list.indexOf(p); if (k < 0) return;
+          list.splice(k, 1); f.remove();
+          if (!list.length) return weg();
+          if (cur >= list.length) cur = 0;
+          paint();
+        };
+        f.appendChild(img); track.appendChild(f);
+      });
+      paint();
+    }).catch(weg);
+  }
+
   var lastId = null;
   document.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('[data-act="more"]'); if (t) lastId = t.getAttribute('data-id'); }, true);
   new MutationObserver(function (ms) {
     ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) {
       if (n.nodeType !== 1 || !n.classList.contains('sm-sheet') || !lastId || !X()) return;
       var w = X().state.waters.filter(function (o) { return o.id === lastId; })[0];
-      if (w) add(n, w);
+      if (w) { gallery(n, w); add(n, w); }
     }); });
   }).observe(document.body, { childList: true });
   } catch (e) {
