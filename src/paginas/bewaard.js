@@ -248,7 +248,7 @@
     '.sm-app .sm-tile2 .sm-tstatus{color:#F3C9B8}' +
     '.sm-app .sm-tfoot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;min-height:44px;margin-top:auto;padding-top:4px}' +
     '.sm-app .sm-tfoot .sm-kacts,.sm-app .sm-tfoot .sm-tgo{position:relative;z-index:2}' +
-    '.sm-app .sm-tgo{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-left:auto;font-size:14px;font-weight:600;color:#D3C8BC;text-decoration:none}.sm-app .sm-tgo:hover{color:var(--cream);text-decoration:underline}' +
+    '.sm-app .sm-tile2 .sm-tgo{border:0;background:none;padding:0;display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-left:auto;font-size:14px;font-weight:600;color:#D3C8BC;text-decoration:none}.sm-app .sm-tile2 .sm-tgo:hover{color:var(--cream);text-decoration:underline}' +
     '.sm-app .sm-tgo:focus-visible,.sm-app .sm-tdel:focus-visible,.sm-app .sm-tnav:focus-visible,.sm-app .sm-tcredit:focus-visible,.sm-app .sm-back:focus-visible,.sm-app .sm-toggle button:focus-visible,.sm-fbtn:focus-visible,.sm-fsort:focus-visible,.sm-mbtn:focus-visible,.sm-menu button:focus-visible{outline:2px solid #FAF6F1;outline-offset:2px}' +
     '.sm-app .sm-tile2 .sm-tdel{width:44px;height:44px;background:rgba(29,28,26,.8);box-shadow:none;z-index:3}.sm-app .sm-tile2 .sm-tdel:hover{background:#1D1C1A}' +
     '.sm-app .sm-tile2 .sm-tdel svg{width:22px;height:22px}.sm-app .sm-tile2 .sm-tdel svg path{fill:#FF7A45}' +
