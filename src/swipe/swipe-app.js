@@ -857,8 +857,9 @@
   function stijl() {
     var s = document.createElement('style');
     s.textContent =
-      '.sm-zknop{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}' +
-      '.nav__start>.sm-zknop{margin-left:auto;margin-right:4px;padding:0}.nav__start>.sm-zknop span{display:none}' +
+      '.sm-zknop{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 44px;width:44px;height:44px;padding:0;border:0;border-radius:999px;background:transparent;color:inherit;cursor:pointer}' +
+      '.sm-zknop:hover{background:rgba(48,45,40,.08)}' +
+      '.nav__start>.sm-zknop{margin-left:auto;margin-right:4px}' +
       '.sm-zknop:focus-visible{outline:2px solid currentColor;outline-offset:2px}' +
       '.sm-z{position:fixed;inset:0;z-index:9998;background:rgba(15,13,11,.6);display:flex;justify-content:center;align-items:flex-start;padding:10vh 16px 16px}.sm-z[hidden]{display:none}' +
       '.sm-z *{box-sizing:border-box}' +
@@ -882,8 +883,11 @@
     var mobiel = window.matchMedia('(max-width: 991px)').matches;
     var doel = nav.querySelector(mobiel ? '.nav__start' : '.nav__end-inner');
     if (!doel) return;
-    var voor = mobiel ? doel.querySelector('.nav__hamburger') : doel.querySelector('[data-ms-content="members"]');
-    doel.insertBefore(trigger, voor);
+    if (mobiel) return void doel.insertBefore(trigger, doel.querySelector('.nav__hamburger'));
+    // Desktop: tussen Contact en de knop "Vind een stek", in het blok voor ingelogde leden.
+    var leden = doel.querySelector('[data-ms-content="members"]');
+    if (leden) leden.insertBefore(trigger, leden.querySelector(':scope > a'));
+    else doel.appendChild(trigger);
   }
 
   function bouw() {
@@ -1023,7 +1027,7 @@
     trigger = document.createElement('button');
     trigger.type = 'button'; trigger.className = 'sm-zknop';
     trigger.setAttribute('aria-label', 'Water zoeken'); trigger.setAttribute('aria-haspopup', 'dialog');
-    trigger.innerHTML = LOEP + '<span>Zoeken</span>';
+    trigger.innerHTML = LOEP; trigger.title = 'Water zoeken';
     trigger.addEventListener('click', open);
     plaatsKnop();
     window.matchMedia('(max-width: 991px)').addEventListener('change', plaatsKnop);
